@@ -1,10 +1,12 @@
 # kde-custom-panel
 
-自製的 KDE Plasma 面板：可切換的外觀、15 種會動的啟動器圖示，附一個用 Rust 寫的設定程式。目前有三款《Watch Dogs》風格的外觀，圖形都是自己重畫的，沒有使用遊戲的標誌或素材。
+自製的 KDE Plasma 面板：可切換的外觀、15 種會動的啟動器圖示、5 款登入啟動畫面，附一個用 Rust 寫的設定程式。目前有三款《Watch Dogs》風格的外觀，圖形都是自己重畫的，沒有使用遊戲的標誌或素材。
 
 ![三款面板：入侵網路、目標檔案、開機序列](docs/panels.png)
 
 ![設定程式](docs/settings.png)
+
+![啟動畫面](docs/splash.png)
 
 ## 安裝
 
@@ -31,6 +33,19 @@ custom-panel sync     # 手動改過設定檔後，套到執行中的面板
 - 第一次套用時，原本的面板設定會備份到 `~/.local/state/custom-panel/original/`，`off` 用它還原，套用期間新釘選的程式會保留。
 - 套用期間會拿掉虛擬桌面切換器、原本的時鐘、分隔線和「顯示桌面」按鈕，`off` 之後會回來。
 - 搭配的桌布在 `~/.local/share/wallpapers/WatchDogs-{Network,Target,Boot}.png`，要自己換。
+
+## 啟動畫面
+
+登入時的動畫，在設定程式的「啟動畫面」分頁選，可以先預覽或全螢幕試播。下次登入生效。
+
+```fish
+custom-panel splash network       # 桌面準備好就進入（Plasma 內建的行為）
+custom-panel splash network full  # 整段播完再揭開桌面，約 6～7 秒，按任意鍵或點一下可以提早進入
+custom-panel splash off           # 換回原本的啟動畫面
+custom-panel splash status        # 看目前是哪一款
+```
+
+款式：`sequence` 幾何序列、`network` 入侵網路、`target` 目標檔案、`boot` 開機序列、`reactor` 反應爐。和面板分開設定，`custom-panel off` 不會動到它。
 
 ## 設定
 
@@ -60,6 +75,8 @@ CPU 用量（單一核心，實際桌面「目標檔案」量 14 秒）：平時
 | `theme/plasmoid/` | 小工具 `local.custompanel`：監控、時鐘、背景、動畫 |
 | `theme/plasmoid/contents/ui/emblems.js` | 所有啟動器圖示的畫法。設定程式透過 `src/qml/` 裡的符號連結共用同一份 |
 | `theme/plasmoid/contents/ui/Preview.qml` | 設定程式上方的三款預覽，用面板自己的元件組成，從安裝位置載入 |
+| `theme/splash/` | 啟動畫面。`splash.js` 是畫法，`SplashClock.qml` 是時間軸，Plasma、播放器和設定程式共用 |
+| `src/player.rs`、`src/qml/Player.qml` | 「播完再進入」用的播放器 |
 | `theme/wallpapers/` | 三張 3840×2160 桌布 |
 
 ### 新增圖示

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """custom-panel network|target|boot|off|status|sync|gui
+custom-panel splash sequence|network|target|boot|reactor [full] | off | status
 
   network  切換到「入侵網路」
   target   切換到「目標檔案」
@@ -7,7 +8,11 @@
   off      還原成原本的面板
   status   看目前是哪一款
   sync     把 ~/.config/custom-panel/config.json 的設定套到執行中的面板，不用重新啟動
-  gui      開啟設定程式"""
+  gui      開啟設定程式
+
+  splash 款式        登入時的啟動畫面，桌面準備好就進入
+  splash 款式 full   整段播完再進入桌面
+  splash off         換回原本的啟動畫面"""
 import json, os, re, shutil, subprocess, sys, time
 from pathlib import Path
 HOME=Path.home()
@@ -23,6 +28,10 @@ DEFAULTS=DATA/'plasma/plasmoids'/MINE/'contents/defaults.json'
 NAMES={'network':'入侵網路','target':'目標檔案','boot':'開機序列'}
 DROP={MINE,'org.kde.plasma.pager','org.kde.plasma.digitalclock','org.kde.plasma.marginsseparator','org.kde.plasma.showdesktop'}
 UNIT='plasma-plasmashell.service'
+SPLASH={'sequence':'幾何序列','network':'入侵網路','target':'目標檔案','boot':'開機序列','reactor':'反應爐'}
+SPLASHRC,PACKAGE=CFG/'ksplashrc','local.custompanel.splash.'
+# 播完再進入：登入時改由設定程式的播放器代替 ksplashqml。startplasma 啟動時會重新讀 systemd 設定，不用 daemon-reload
+PLAYER=CFG/'systemd/user/plasma-ksplash.service.d/custom-panel.conf'
 
 class Conf:
     """KConfig file kept as ordered [header, lines] groups, so untouched parts stay byte for byte the same."""
@@ -133,7 +142,36 @@ def restore():
     if not [l for l in t.group('[Theme]')[1] if l]: t.drop('[Theme]')
     t.save()
 
+def splash_now():
+    t=Conf(SPLASHRC).get('[KSplash]','Theme') or ''
+    s=t.removeprefix(PACKAGE) if t.startswith(PACKAGE) else ''
+    return (s if s in SPLASH else 'off',s in SPLASH and PLAYER.exists())
+
+def splash(a):
+    if a==['current']: s,full=splash_now(); print(s+(' full' if full else '')); return   # for the settings app
+    if a==['status']: s,full=splash_now(); print('啟動畫面：'+(SPLASH[s]+('（播完再進入桌面）' if full else '（桌面準備好就進入）') if s!='off' else '不是這裡的款式')); return
+    if not a or not (a==['off'] or a[0] in SPLASH and a[1:] in ([],['full'])): sys.exit(__doc__)
+    keep=STATE/'original-splash.json'; c=Conf(SPLASHRC); on=splash_now()[0]!='off'; keys=('Engine','Theme')
+    if a==['off']:
+        PLAYER.unlink(missing_ok=True)
+        if not on: print('目前就不是這裡的啟動畫面，沒有做任何變更。'); return
+        old=json.loads(keep.read_text()) if keep.exists() else {}
+        for k in keys: c.set('[KSplash]',k,old.get(k))
+        if not any(c.group('[KSplash]')[1]): c.drop('[KSplash]')
+        if any(h or any(L) for h,L in c.g): c.save()
+        else: SPLASHRC.unlink()
+        keep.unlink(missing_ok=True); print('已換回原本的啟動畫面，下次登入生效。'); return
+    if not (DATA/'plasma/look-and-feel'/(PACKAGE+a[0])/'contents/splash/Splash.qml').exists(): sys.exit('找不到啟動畫面的檔案，請重跑 install.fish。')
+    if not on: STATE.mkdir(parents=True,exist_ok=True); keep.write_text(json.dumps({k:c.get('[KSplash]',k) for k in keys}))
+    c.set('[KSplash]','Engine','KSplashQML'); c.set('[KSplash]','Theme',PACKAGE+a[0]); CFG.mkdir(parents=True,exist_ok=True); c.save()
+    if a[1:]:
+        PLAYER.parent.mkdir(parents=True,exist_ok=True)
+        PLAYER.write_text(f'# 由 custom-panel 產生：啟動畫面播完再進入桌面\n[Service]\nExecStart=\nExecStart="{HOME}/.local/bin/custom-panel-config" --splash\nSlice=session.slice\n')
+    else: PLAYER.unlink(missing_ok=True)
+    print(f'啟動畫面已換成{SPLASH[a[0]]}，下次登入生效。')
+
 def main():
+    if sys.argv[1:2]==['splash']: return splash(sys.argv[2:])
     a=sys.argv[1].lower() if len(sys.argv)==2 else ''
     if a not in ('network','target','boot','off','status','current','sync','gui'): sys.exit(__doc__)
     if a=='gui': os.execvp('custom-panel-config',['custom-panel-config'])

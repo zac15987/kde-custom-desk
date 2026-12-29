@@ -112,4 +112,10 @@ for k,i in PI.items(): w(f'plasma/plasmoids/local.custompanel/contents/ui/img/{k
 w('plasma/plasmoids/local.custompanel/contents/ui/img/marks.svg',svg(60,46,''.join(f'<rect x="{2+i*7}" y="{4+j*7}" width="2" height="2" fill="#8fa3af"/>' for i in range(8) for j in range(4))+''.join(f'<path d="M{2+i*11} 38l5 5M{7+i*11} 38l-5 5" stroke="#8fa3af" stroke-width="1.500"/>' for i in range(5))))
 w('plasma/plasmoids/local.custompanel/contents/ui/img/marks-hot.svg',svg(60,46,''.join(f'<rect x="{2+i*7}" y="{4+j*7}" width="2" height="2" fill="#12c8f4"/>' for i in range(8) for j in range(4))+''.join(f'<path d="M{2+i*11} 38l5 5M{7+i*11} 38l-5 5" stroke="#12c8f4" stroke-width="1.500"/>' for i in range(5))))
 w('plasma/plasmoids/local.custompanel/contents/ui/img/net.js','.pragma library\nvar points='+json.dumps(NET)+'\n')
+for v,n in(('sequence','幾何序列'),('network','入侵網路'),('target','目標檔案'),('boot','開機序列'),('reactor','反應爐')):
+    d=f'plasma/look-and-feel/local.custompanel.splash.{v}/'; src=os.path.join(HERE,'splash')
+    w(d+'metadata.json',json.dumps({"KPackageStructure":"Plasma/LookAndFeel","KPlugin":{"Id":f"local.custompanel.splash.{v}","Name":f"KDE 自訂面板 {n}","Description":"Animated splash screen","License":"MIT","Version":"1.0"},"X-Plasma-APIVersion":"2"},ensure_ascii=False,indent=2))
+    w(d+'contents/splash/Splash.qml',open(os.path.join(src,'Splash.qml')).read().replace('@KIND@',v))
+    for f in('SplashView.qml','SplashClock.qml','splash.js','emblems.js'): shutil.copy(os.path.join(src,f),os.path.join(OUT,d,'contents/splash',f))
+    os.makedirs(os.path.join(OUT,d,'contents/previews'),exist_ok=True); shutil.copy(os.path.join(src,f'previews/{v}.png'),os.path.join(OUT,d,'contents/previews/splash.png'))
 shutil.copytree(os.path.join(HERE,'plasmoid'),os.path.join(OUT,'plasma/plasmoids/local.custompanel'),dirs_exist_ok=True)

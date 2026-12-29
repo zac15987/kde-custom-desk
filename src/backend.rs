@@ -20,6 +20,12 @@ pub mod ffi {
         #[qproperty(bool, busy)]
         #[qproperty(QString, message)]
         #[qproperty(bool, failed)]
+        /// "sequence", "network", "target", "boot", "reactor", "off", or empty while unknown
+        #[qproperty(QString, splash)]
+        /// the splash screen plays to its end before the desktop shows
+        #[qproperty(bool, splash_full)]
+        /// a full-screen try is playing; the previews rest meanwhile, or both would stutter
+        #[qproperty(bool, trying)]
         type Backend = super::BackendRust;
 
         #[qinvokable]
@@ -33,6 +39,11 @@ pub mod ffi {
         fn save(self: Pin<&mut Backend>, json: &QString);
         #[qinvokable]
         fn apply(self: Pin<&mut Backend>, theme: &QString);
+        #[qinvokable]
+        fn use_splash(self: Pin<&mut Backend>, style: &QString, full: bool);
+        /// full screen, right now
+        #[qinvokable]
+        fn try_splash(self: Pin<&mut Backend>, style: &QString, full: bool);
     }
 
     impl cxx_qt::Threading for Backend {}
@@ -44,6 +55,9 @@ pub struct BackendRust {
     busy: bool,
     message: QString,
     failed: bool,
+    splash: QString,
+    splash_full: bool,
+    trying: bool,
     /// the config file could not be read: keep a copy before the first save replaces it
     unreadable: bool,
 }
@@ -51,11 +65,11 @@ pub struct BackendRust {
 /// One script at a time, so a slow switch and a quick settings change cannot cross.
 static TURN: Mutex<()> = Mutex::new(());
 
-fn custom_panel(arg: &str) -> Result<String, String> {
+fn custom_panel(args: &[&str]) -> Result<String, String> {
     let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
     let local = settings::home().join(".local/bin/custom-panel");
     let program = if local.exists() { local } else { PathBuf::from("custom-panel") };
-    let out = Command::new(&program).arg(arg).output().map_err(|e| format!("無法執行 {}：{e}", program.display()))?;
+    let out = Command::new(&program).args(args).output().map_err(|e| format!("無法執行 {}：{e}", program.display()))?;
     if out.status.success() {
         Ok(String::from_utf8_lossy(&out.stdout).trim().to_owned())
     } else {
@@ -91,10 +105,16 @@ impl ffi::Backend {
     fn refresh(self: Pin<&mut Self>) {
         let qt = self.qt_thread();
         std::thread::spawn(move || {
-            let now = custom_panel("current");
-            let _ = qt.queue(move |mut me| match now {
-                Ok(v) => me.set_current(QString::from(&v)),
-                Err(e) => me.as_mut().say(&e, true),
+            let (now, splash) = (custom_panel(&["current"]), custom_panel(&["splash", "current"]));
+            let _ = qt.queue(move |mut me| {
+                match splash {
+                    Ok(v) => me.as_mut().show_splash(&v),
+                    Err(e) => me.as_mut().say(&e, true),
+                }
+                match now {
+                    Ok(v) => me.set_current(QString::from(&v)),
+                    Err(e) => me.say(&e, true),
+                }
             });
         });
     }
@@ -111,7 +131,7 @@ impl ffi::Backend {
         }
         let qt = self.qt_thread();
         std::thread::spawn(move || {
-            let done = custom_panel("sync");
+            let done = custom_panel(&["sync"]);
             let _ = qt.queue(move |me| match done {
                 Ok(_) => me.say("已儲存", false),
                 Err(e) => me.say(&e, true),
@@ -124,8 +144,8 @@ impl ffi::Backend {
         self.as_mut().say("正在切換，面板會消失幾秒…", false);
         let (qt, theme) = (self.qt_thread(), theme.to_string());
         std::thread::spawn(move || {
-            let done = custom_panel(&theme);
-            let now = custom_panel("current");
+            let done = custom_panel(&[&theme]);
+            let now = custom_panel(&["current"]);
             let _ = qt.queue(move |mut me| {
                 if let Ok(v) = now {
                     me.as_mut().set_current(QString::from(&v));
@@ -137,5 +157,60 @@ impl ffi::Backend {
                 }
             });
         });
+    }
+
+    /// `text` is what `custom-panel splash current` prints: a style, then "full" if it plays to its end
+    fn show_splash(mut self: Pin<&mut Self>, text: &str) {
+        let mut words = text.split_whitespace();
+        self.as_mut().set_splash(QString::from(words.next().unwrap_or("off")));
+        self.set_splash_full(words.next() == Some("full"));
+    }
+
+    fn use_splash(mut self: Pin<&mut Self>, style: &QString, full: bool) {
+        self.as_mut().set_busy(true);
+        let (qt, style) = (self.qt_thread(), style.to_string());
+        std::thread::spawn(move || {
+            let mut args = vec!["splash", style.as_str()];
+            if full && style != "off" {
+                args.push("full");
+            }
+            let done = custom_panel(&args);
+            let now = custom_panel(&["splash", "current"]);
+            let _ = qt.queue(move |mut me| {
+                if let Ok(v) = now {
+                    me.as_mut().show_splash(&v);
+                }
+                me.as_mut().set_busy(false);
+                match done {
+                    Ok(text) => me.say(&text, false),
+                    Err(e) => me.say(&e, true),
+                }
+            });
+        });
+    }
+
+    fn try_splash(mut self: Pin<&mut Self>, style: &QString, full: bool) {
+        if self.trying {
+            return;
+        }
+        let started = std::env::current_exe().and_then(|me| {
+            let mut c = Command::new(me);
+            c.arg("--try-splash").arg(style.to_string());
+            if full {
+                c.arg("full");
+            }
+            c.spawn()
+        });
+        match started {
+            Ok(mut child) => {
+                self.as_mut().set_trying(true);
+                let qt = self.qt_thread();
+                std::thread::spawn(move || {
+                    let _ = child.wait();
+                    let _ = qt.queue(|me| me.set_trying(false));
+                });
+            }
+            Err(e) => self.say(&format!("無法播放：{e}"), true),
+        }
     }
 }

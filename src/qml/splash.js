@@ -1,0 +1,1 @@
+../../theme/splash/splash.js

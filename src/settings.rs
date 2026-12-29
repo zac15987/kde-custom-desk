@@ -96,7 +96,11 @@ fn xdg(name: &str, fallback: &str) -> PathBuf {
 }
 
 pub fn path() -> PathBuf {
-    xdg("XDG_CONFIG_HOME", ".config").join("custom-panel/config.json")
+    config_dir().join("custom-panel/config.json")
+}
+
+pub fn config_dir() -> PathBuf {
+    xdg("XDG_CONFIG_HOME", ".config")
 }
 
 pub fn data_dir() -> PathBuf {
