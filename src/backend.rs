@@ -1,7 +1,7 @@
-//! The object the QML side talks to. Slow work (the `wd-panel` script) runs on a thread.
+//! The object the QML side talks to. Slow work (the `custom-panel` script) runs on a thread.
 use crate::settings::{self, Settings};
 use cxx_qt::{CxxQtType, Threading};
-use cxx_qt_lib::QString;
+use cxx_qt_lib::{QString, QUrl};
 use std::{path::PathBuf, pin::Pin, process::Command, sync::Mutex};
 
 #[cxx_qt::bridge]
@@ -15,7 +15,7 @@ pub mod ffi {
     extern "RustQt" {
         #[qobject]
         #[qml_element]
-        /// "a", "b", "c", "off", or empty while unknown
+        /// "network", "target", "boot", "off", or empty while unknown
         #[qproperty(QString, current)]
         #[qproperty(bool, busy)]
         #[qproperty(QString, message)]
@@ -26,6 +26,9 @@ pub mod ffi {
         fn load(self: Pin<&mut Backend>) -> QString;
         #[qinvokable]
         fn defaults(self: &Backend) -> QString;
+        /// file:// address of the folder the panel is installed in
+        #[qinvokable]
+        fn data_dir(self: &Backend) -> QString;
         #[qinvokable]
         fn save(self: Pin<&mut Backend>, json: &QString);
         #[qinvokable]
@@ -48,10 +51,10 @@ pub struct BackendRust {
 /// One script at a time, so a slow switch and a quick settings change cannot cross.
 static TURN: Mutex<()> = Mutex::new(());
 
-fn wd_panel(arg: &str) -> Result<String, String> {
+fn custom_panel(arg: &str) -> Result<String, String> {
     let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
-    let local = settings::home().join(".local/bin/wd-panel");
-    let program = if local.exists() { local } else { PathBuf::from("wd-panel") };
+    let local = settings::home().join(".local/bin/custom-panel");
+    let program = if local.exists() { local } else { PathBuf::from("custom-panel") };
     let out = Command::new(&program).arg(arg).output().map_err(|e| format!("無法執行 {}：{e}", program.display()))?;
     if out.status.success() {
         Ok(String::from_utf8_lossy(&out.stdout).trim().to_owned())
@@ -80,11 +83,15 @@ impl ffi::Backend {
         QString::from(&Settings::default().to_json())
     }
 
+    fn data_dir(&self) -> QString {
+        QUrl::from_local_file(&QString::from(settings::data_dir().to_string_lossy().as_ref())).to_qstring()
+    }
+
     /// Asks the script which theme is on, without blocking the window.
     fn refresh(self: Pin<&mut Self>) {
         let qt = self.qt_thread();
         std::thread::spawn(move || {
-            let now = wd_panel("current");
+            let now = custom_panel("current");
             let _ = qt.queue(move |mut me| match now {
                 Ok(v) => me.set_current(QString::from(&v)),
                 Err(e) => me.as_mut().say(&e, true),
@@ -104,7 +111,7 @@ impl ffi::Backend {
         }
         let qt = self.qt_thread();
         std::thread::spawn(move || {
-            let done = wd_panel("sync");
+            let done = custom_panel("sync");
             let _ = qt.queue(move |me| match done {
                 Ok(_) => me.say("已儲存", false),
                 Err(e) => me.say(&e, true),
@@ -117,8 +124,8 @@ impl ffi::Backend {
         self.as_mut().say("正在切換，面板會消失幾秒…", false);
         let (qt, theme) = (self.qt_thread(), theme.to_string());
         std::thread::spawn(move || {
-            let done = wd_panel(&theme);
-            let now = wd_panel("current");
+            let done = custom_panel(&theme);
+            let now = custom_panel("current");
             let _ = qt.queue(move |mut me| {
                 if let Ok(v) = now {
                     me.as_mut().set_current(QString::from(&v));

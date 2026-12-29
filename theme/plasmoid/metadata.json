@@ -1,9 +1,9 @@
 {
     "KPackageStructure": "Plasma/Applet",
     "KPlugin": {
-        "Id": "local.watchdogs.panel",
-        "Name": "Watch Dogs 面板元件",
-        "Description": "看門狗風格的系統監控、時鐘與裝飾",
+        "Id": "local.custompanel",
+        "Name": "自訂面板元件",
+        "Description": "自訂面板的系統監控、時鐘與裝飾",
         "Category": "System Information",
         "Icon": "utilities-system-monitor",
         "License": "MIT",

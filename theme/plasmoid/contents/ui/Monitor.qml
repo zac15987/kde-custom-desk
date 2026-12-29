@@ -3,18 +3,18 @@ import org.kde.ksysguard.sensors as Sensors
 import org.kde.plasma.plasma5support as P5
 Item {
     id: m
-    property string variant: "a"
+    property string variant: "network"
     property bool compact: false
     Theme { id: th }
     implicitWidth: row.implicitWidth; implicitHeight: 46
     component S: Sensors.Sensor { updateRateLimit: 1500 }
     S { id: cpu; sensorId: "cpu/all/usage" }
-    S { id: temp; sensorId: "cpu/all/averageTemperature"; enabled: m.variant === "b" }
+    S { id: temp; sensorId: "cpu/all/averageTemperature"; enabled: m.variant === "target" }
     S { id: down; sensorId: "network/all/download" }
-    S { id: up; sensorId: "network/all/upload"; enabled: m.variant === "b" }
+    S { id: up; sensorId: "network/all/upload"; enabled: m.variant === "target" }
     S { id: used; sensorId: "memory/physical/used" }
     S { id: usedP; sensorId: "memory/physical/usedPercent" }
-    S { id: total; sensorId: "memory/physical/total"; enabled: m.variant === "b" }
+    S { id: total; sensorId: "memory/physical/total"; enabled: m.variant === "target" }
     property var hc: []
     property var hn: []
     Timer { interval: 1500; running: true; repeat: true; triggeredOnStart: true
@@ -70,19 +70,19 @@ Item {
             T { id: gv; text: parent.parent.value; px: 16 }
             Item { id: gslot; width: 54; height: 14 } }
     }
-    Component { id: va; Row { spacing: 6
+    Component { id: networkView; Row { spacing: 6
         Box { nr: 0; pic: "cpu"; title: "CPU_"; value: m.cpuT; Donut { anchors.centerIn: parent; value: m.num(cpu.value) } }
         Box { nr: 1; pic: "net"; title: "NET_"; value: m.netT; Spark { anchors.fill: parent; points: m.hn; fill: "#1e5566" } }
         Box { nr: 2; pic: "mem"; title: "MEM_"; value: m.memT; Donut { anchors.centerIn: parent; value: m.num(usedP.value); tint: "white" } } } }
-    Component { id: vb; Row { spacing: 10
+    Component { id: targetView; Row { spacing: 10
         Card { nr: 0; pic: "cpu"; title: "CPU_LOAD"; value: m.cpuT; sub: "溫度 / " + Math.round(m.num(temp.value)) + "°C"; Spark { anchors.fill: parent; points: m.hc; ceiling: 100; tint: th.ink } }
         Card { nr: 1; pic: "net"; title: "NET_LINK"; value: m.netT; sub: "上傳 / " + m.size(up.value); Spark { anchors.fill: parent; points: m.hn; tint: th.ink } }
         Card { nr: 2; pic: "mem"; title: "MEM_USED"; value: m.memT; sub: "全部 / " + (m.num(total.value) / 1073741824).toFixed(1) + "G"; Bar { anchors.verticalCenter: parent.verticalCenter; width: 48; height: 9; color: "#c9d2d8"; tint: th.ink; value: m.num(usedP.value) } } } }
-    Component { id: vc; Row { spacing: 10
+    Component { id: bootView; Row { spacing: 10
         Gem { nr: 0; pic: "cpu"; value: m.cpuT; Bar { width: 54; y: 3; value: m.num(cpu.value) } }
         Gem { nr: 1; pic: "net"; value: m.netT; Spark { anchors.fill: parent; points: m.hn; tint: th.cyan } }
         Gem { nr: 2; pic: "mem"; value: m.memT; Bar { width: 54; y: 3; value: m.num(usedP.value); tint: "white" } } } }
-    Loader { id: row; anchors.centerIn: parent; sourceComponent: m.variant === "a" ? va : m.variant === "b" ? vb : vc }
+    Loader { id: row; anchors.centerIn: parent; sourceComponent: m.variant === "network" ? networkView : m.variant === "target" ? targetView : bootView }
     P5.DataSource { id: exec; engine: "executable"; onNewData: source => disconnectSource(source) }
     MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: exec.connectSource("plasma-systemmonitor") }
 }

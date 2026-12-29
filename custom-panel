@@ -1,24 +1,26 @@
 #!/usr/bin/env python3
-"""wd-panel a|b|c|off|status|sync|gui
+"""custom-panel network|target|boot|off|status|sync|gui
 
-  a b c    切換看門狗風格的 KDE 面板
+  network  切換到「入侵網路」
+  target   切換到「目標檔案」
+  boot     切換到「開機序列」
   off      還原成原本的面板
   status   看目前是哪一款
-  sync     把 ~/.config/wd-panel/config.json 的設定套到執行中的面板，不用重新啟動
+  sync     把 ~/.config/custom-panel/config.json 的設定套到執行中的面板，不用重新啟動
   gui      開啟設定程式"""
 import json, os, re, shutil, subprocess, sys, time
 from pathlib import Path
 HOME=Path.home()
 CFG=Path(os.environ.get('XDG_CONFIG_HOME') or HOME/'.config')
 DATA=Path(os.environ.get('XDG_DATA_HOME') or HOME/'.local/share')
-STATE=Path(os.environ.get('XDG_STATE_HOME') or HOME/'.local/state')/'wd-panel'
+STATE=Path(os.environ.get('XDG_STATE_HOME') or HOME/'.local/state')/'custom-panel'
 ORIG=STATE/'original'
 APPLETS,SHELL,THEME='plasma-org.kde.plasma.desktop-appletsrc','plasmashellrc','plasmarc'
 FILES=(APPLETS,SHELL,THEME)
-MINE='local.watchdogs.panel'
-CONFIG=CFG/'wd-panel/config.json'
+MINE='local.custompanel'
+CONFIG=CFG/'custom-panel/config.json'
 DEFAULTS=DATA/'plasma/plasmoids'/MINE/'contents/defaults.json'
-NAMES={'a':'A 入侵網路','b':'B 目標檔案','c':'C 開機序列'}
+NAMES={'network':'入侵網路','target':'目標檔案','boot':'開機序列'}
 DROP={MINE,'org.kde.plasma.pager','org.kde.plasma.digitalclock','org.kde.plasma.marginsseparator','org.kde.plasma.showdesktop'}
 UNIT='plasma-plasmashell.service'
 
@@ -47,7 +49,7 @@ class Conf:
     def under(s,h): return [g for g in s.g if g[0]==h or g[0].startswith(h+'[')]
     def drop(s,h): s.g=[g for g in s.g if not(g[0]==h or g[0].startswith(h+'['))]
     def save(s):
-        t=s.path.with_name(s.path.name+'.wd-tmp')
+        t=s.path.with_name(s.path.name+'.panel-tmp')
         t.write_text('\n'.join(x for h,L in s.g for x in ([h] if h else [])+L).rstrip('\n')+'\n'); t.replace(s.path)
 
 def settings(v):
@@ -104,7 +106,7 @@ def apply(v):
     rest=[i for i in order if i not in kick+tasks+tray]
     for i in tasks: c.set(f'{base}[Applets][{i}][Configuration][General]','iconSpacing','0'); c.set(f'{base}[Applets][{i}][Configuration][General]','fill','false')
     for i in kick: c.set(f'{base}[Applets][{i}][Configuration][General]','icon',str(DATA/f'plasma/plasmoids/{MINE}/contents/ui/img/emblem-{v}-base.svg'))
-    new=([add('deco')] if v=='c' else [])+kick+tasks+rest+[add('gap')]+([add('deco')] if v=='b' else [])+[add('monitor')]+tray+[add('clock')]
+    new=([add('deco')] if v=='boot' else [])+kick+tasks+rest+[add('gap')]+([add('deco')] if v=='target' else [])+[add('monitor')]+tray+[add('clock')]
     c.set(base+'[General]','AppletOrder',';'.join(new)); c.save()
     s=Conf(CFG/SHELL); h=f'[PlasmaViews][Panel {pid}]'
     s.set(h,'floating','0'); s.set(h,'panelOpacity','2'); s.set(h+'[Defaults]','thickness','62'); s.save()
@@ -133,8 +135,8 @@ def restore():
 
 def main():
     a=sys.argv[1].lower() if len(sys.argv)==2 else ''
-    if a not in ('a','b','c','off','status','current','sync','gui'): sys.exit(__doc__)
-    if a=='gui': os.execvp('wd-panel-config',['wd-panel-config'])
+    if a not in ('network','target','boot','off','status','current','sync','gui'): sys.exit(__doc__)
+    if a=='gui': os.execvp('custom-panel-config',['custom-panel-config'])
     cur=current()
     if a=='current': print(cur or 'off'); return   # for the settings app
     if a=='sync':
@@ -142,7 +144,7 @@ def main():
         return
     if a=='status': print('目前：'+(NAMES.get(cur) or '原本的面板')); return
     if a=='off' and (not cur or not ORIG.exists()): print('目前就是原本的面板，沒有做任何變更。'); return
-    live=not os.environ.get('WD_NO_RESTART')
+    live=not os.environ.get('PANEL_NO_RESTART')
     # plasmashell 結束時會寫回設定，所以要先停再改
     if live: subprocess.run(['systemctl','--user','stop',UNIT],check=True)
     try:
@@ -156,5 +158,5 @@ def main():
             subprocess.run(['systemctl','--user','reset-failed',UNIT],capture_output=True)
             if subprocess.run(['systemctl','--user','start',UNIT]).returncode:
                 sys.exit(f'設定已寫入，但面板沒有啟動。請執行：systemctl --user reset-failed {UNIT}; systemctl --user start {UNIT}')
-    print('已還原成原本的面板。' if a=='off' else f'已套用 {NAMES[a]}。換款：wd-panel a|b|c，還原：wd-panel off')
+    print('已還原成原本的面板。' if a=='off' else f'已套用 {NAMES[a]}。換款：custom-panel network|target|boot，還原：custom-panel off')
 if __name__=='__main__': main()

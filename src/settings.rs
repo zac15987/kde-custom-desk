@@ -1,8 +1,8 @@
-//! ~/.config/wd-panel/config.json: read by the `wd-panel` script, written here.
+//! ~/.config/custom-panel/config.json: read by the `custom-panel` script, written here.
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, fs, io, path::{Path, PathBuf}};
 
-/// The same file the `wd-panel` script falls back to, so both sides agree on the defaults.
+/// The same file the `custom-panel` script falls back to, so both sides agree on the defaults.
 const DEFAULTS: &str = include_str!("../theme/plasmoid/contents/defaults.json");
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -91,12 +91,16 @@ fn merge(base: &mut serde_json::Value, user: &serde_json::Value) {
     }
 }
 
+fn xdg(name: &str, fallback: &str) -> PathBuf {
+    std::env::var_os(name).map(PathBuf::from).filter(|p| p.is_absolute()).unwrap_or_else(|| home().join(fallback))
+}
+
 pub fn path() -> PathBuf {
-    std::env::var_os("XDG_CONFIG_HOME")
-        .map(PathBuf::from)
-        .filter(|p| p.is_absolute())
-        .unwrap_or_else(|| home().join(".config"))
-        .join("wd-panel/config.json")
+    xdg("XDG_CONFIG_HOME", ".config").join("custom-panel/config.json")
+}
+
+pub fn data_dir() -> PathBuf {
+    xdg("XDG_DATA_HOME", ".local/share")
 }
 
 pub fn home() -> PathBuf {
@@ -111,7 +115,7 @@ mod tests {
     fn defaults_name_real_icons() {
         let js = include_str!("../theme/plasmoid/contents/ui/emblems.js");
         let s = Settings::default();
-        assert_eq!(s.themes.keys().collect::<Vec<_>>(), ["a", "b", "c"]);
+        assert_eq!(s.themes.keys().collect::<Vec<_>>(), ["boot", "network", "target"]);
         for t in s.themes.values() {
             assert!(js.contains(&format!("id: \"{}\"", t.icon)));
         }
@@ -119,25 +123,25 @@ mod tests {
 
     #[test]
     fn bad_values_keep_their_default() {
-        let s = Settings::parse(r#"{"fps":"x","extra":1,"themes":{"b":{"icon":"rings","speed":"fast","pulse":2.5,"glow":7},"z":{}}}"#).unwrap();
-        let (b, d) = (&s.themes["b"], Settings::default());
+        let s = Settings::parse(r#"{"fps":"x","extra":1,"themes":{"target":{"icon":"rings","speed":"fast","pulse":2.5,"glow":7},"z":{}}}"#).unwrap();
+        let (b, d) = (&s.themes["target"], Settings::default());
         assert_eq!((b.icon.as_str(), b.speed, b.pulse, b.glow), ("rings", 1.0, 8, 1.0));
-        assert_eq!((s.fps, s.themes.len(), &s.themes["a"]), (30, 3, &d.themes["a"]));
+        assert_eq!((s.fps, s.themes.len(), &s.themes["network"]), (30, 3, &d.themes["network"]));
     }
 
     #[test]
     fn pulse_can_be_off_but_not_too_fast() {
-        let p = |n: u32| Settings::parse(&format!(r#"{{"themes":{{"a":{{"pulse":{n}}}}}}}"#)).unwrap().themes["a"].pulse;
+        let p = |n: u32| Settings::parse(&format!(r#"{{"themes":{{"network":{{"pulse":{n}}}}}}}"#)).unwrap().themes["network"].pulse;
         assert_eq!((p(0), p(1), p(12), p(999)), (0, 3, 12, 60));
     }
 
     #[test]
     fn saves_and_loads() {
-        let dir = std::env::temp_dir().join(format!("wd-panel-test-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("custom-panel-test-{}", std::process::id()));
         let file = dir.join("sub/config.json");
         assert_eq!(Settings::load(&file).unwrap(), Settings::default());
         let mut s = Settings::default();
-        s.themes.get_mut("c").unwrap().icon = "star".into();
+        s.themes.get_mut("boot").unwrap().icon = "star".into();
         s.save(&file).unwrap();
         assert_eq!(Settings::load(&file).unwrap(), s);
         fs::write(&file, "{").unwrap();

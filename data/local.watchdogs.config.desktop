@@ -1,9 +1,0 @@
-[Desktop Entry]
-Type=Application
-Name=WD Panel 設定
-Comment=切換看門狗風格的面板，調整啟動器圖示和動畫
-Exec=wd-panel-config
-Icon=local.watchdogs.config
-Terminal=false
-Categories=Settings;Qt;KDE;
-Keywords=panel;taskbar;watchdogs;wd-panel;面板;工作列;

@@ -23,14 +23,14 @@ function inscribed(r, deg) { return pg(3, 1, deg).map((p, i) => { const t = (((d
 function heart(r, s) { L(pg(6, r), 4.5); const t = inscribed(r, s.a * .6 + s.k * 240); L(s.q === 1 ? t : t.map(p => mid(O, p, Math.min(1, s.q))), 4.5) }
 
 const icons = [
-    { id: "orig-a", name: "原版 A", idle: "三角形在六角形裡轉動，外圈刻度環繞", ring: "circle", glow: 38,
+    { id: "dial", name: "刻度圓環", idle: "三角形在六角形裡轉動，外圈刻度環繞", ring: "circle", glow: 38,
       base: () => disc(39, K),
       draw: s => { for (let i = 0; i < 40; i++) { if (i > 3 && i < 10) continue; const t = (i * 9 + s.a * .4 + s.k * 360) * R; L([[50 + 43 * cos(t), 50 + 43 * sin(t)], [50 + 48 * cos(t), 50 + 48 * sin(t)]], 2.2, true, 1, C) }
           arc(39, 0, 360, 3); heart(32, s) } },
-    { id: "orig-b", name: "原版 B", idle: "三角形轉動，四個箭頭跟著呼吸", ring: "sq", glow: 50,
+    { id: "crosshair", name: "四向準星", idle: "三角形轉動，四個箭頭跟著呼吸", ring: "sq", glow: 50,
       base: () => F([[0, 0], [100, 0], [100, 100], [16, 100], [0, 84]], 1, K),
       draw: s => { for (let i = 0; i < 4; i++) push(i * 90, -2.5 * s.b + 3 * s.f, () => L([[[37, 14], [50, 4], [63, 14]], [[86, 37], [96, 50], [86, 63]], [[63, 86], [50, 96], [37, 86]], [[14, 63], [4, 50], [14, 37]]][i], 5, true)); heart(33 - 2 * s.b, s) } },
-    { id: "orig-c", name: "原版 C", idle: "三角形在菱形框裡轉動", ring: "dia", glow: 38,
+    { id: "diamond", name: "菱形框", idle: "三角形在菱形框裡轉動", ring: "dia", glow: 38,
       base: () => F(pg(4, 46), 1, "#050607"),
       draw: s => { L(pg(4, 46), 2.5, false, .55 + .45 * s.b, "#dbe9f0"); heart(30, s) } },
     { id: "triangles", name: "旋轉三角", idle: "三層三角形各自以不同速度轉動", ring: "tri",

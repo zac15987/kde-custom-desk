@@ -6,7 +6,7 @@ Item {
     property real wave: -999
     property real cx: 0
     property bool animate: true
-    readonly property bool wdFx: true
+    readonly property bool isTileFx: true
     readonly property bool focused: task && task.model ? task.model.IsActive === true : false
     readonly property bool starting: task && task.model ? task.model.IsStartup === true : false
     readonly property bool hot: task ? task.highlighted === true : false

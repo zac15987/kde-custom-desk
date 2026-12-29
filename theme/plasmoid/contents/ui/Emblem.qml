@@ -3,7 +3,7 @@ import "emblems.js" as Emblems
 // One launcher icon: a steady "reactor" loop, plus play() for the pulse
 Item {
     id: e
-    property string icon: "orig-a"
+    property string icon: "dial"
     property real size: 48
     property bool idle: true     // keep running between pulses
     property real speed: 1

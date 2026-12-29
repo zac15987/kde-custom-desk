@@ -8,10 +8,10 @@ PlasmoidItem {
     readonly property string part: Plasmoid.configuration.part
     readonly property string variant: Plasmoid.configuration.variant
     readonly property bool animate: Plasmoid.configuration.animate
-    readonly property string wdPart: part
+    readonly property string panelPart: part
     property bool animateAll: true   // follows the monitor's setting
     property bool compact: false     // set on narrow screens: numbers only, no small charts
-    signal wdPulse()
+    signal panelPulse()
     Plasmoid.backgroundHints: PlasmaCore.Types.NoBackground
     preferredRepresentation: compactRepresentation
     toolTipMainText: part === "clock" ? Qt.formatDate(new Date(), Qt.locale(), Locale.LongFormat) : part === "monitor" ? "系統監控" : ""
@@ -22,7 +22,7 @@ PlasmoidItem {
         Layout.minimumWidth: view.item ? view.item.implicitWidth + 6 : 10
         Layout.maximumWidth: gap ? Infinity : Layout.minimumWidth
         Layout.fillWidth: gap
-        Connections { target: root; function onWdPulse() { if (view.item && view.item.pulse && root.animateAll) view.item.pulse() } }
+        Connections { target: root; function onPanelPulse() { if (view.item && view.item.pulse && root.animateAll) view.item.pulse() } }
         Layout.fillHeight: true
         Loader {
             id: view

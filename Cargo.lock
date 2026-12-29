@@ -98,6 +98,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "custom-panel-config"
+version = "0.1.0"
+dependencies = [
+ "cxx",
+ "cxx-qt",
+ "cxx-qt-build",
+ "cxx-qt-lib",
+ "cxx-qt-lib-extras",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "cxx"
 version = "1.0.206"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -536,19 +549,6 @@ name = "unicode-width"
 version = "0.2.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ca718471876992059f251e33aafc334346ada08042b7661dd1fe313a9bced557"
-
-[[package]]
-name = "wd-panel-config"
-version = "0.1.0"
-dependencies = [
- "cxx",
- "cxx-qt",
- "cxx-qt-build",
- "cxx-qt-lib",
- "cxx-qt-lib-extras",
- "serde",
- "serde_json",
-]
 
 [[package]]
 name = "which"

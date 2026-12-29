@@ -4,7 +4,7 @@
   <group name="General">
     <entry name="part" type="String"><default>monitor</default></entry>
     <entry name="variant" type="String"><default>a</default></entry>
-    <!-- written by wd-panel from ~/.config/wd-panel/config.json -->
+    <!-- written by custom-panel from ~/.config/custom-panel/config.json -->
     <entry name="animate" type="Bool"><default>true</default></entry>
     <entry name="icon" type="String"><default></default></entry>
     <entry name="idle" type="Bool"><default>true</default></entry>

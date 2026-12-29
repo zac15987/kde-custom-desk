@@ -1,8 +1,8 @@
-# wd-panel
+# kde-custom-panel
 
-《Watch Dogs》風格的 KDE Plasma 面板：三款外觀、15 種會動的啟動器圖示，附一個用 Rust 寫的設定程式。圖形都是自己重畫的，沒有使用遊戲的標誌或素材。
+自製的 KDE Plasma 面板：可切換的外觀、15 種會動的啟動器圖示，附一個用 Rust 寫的設定程式。目前有三款《Watch Dogs》風格的外觀，圖形都是自己重畫的，沒有使用遊戲的標誌或素材。
 
-![三款面板 A、B、C](docs/panels.png)
+![三款面板：入侵網路、目標檔案、開機序列](docs/panels.png)
 
 ![設定程式](docs/settings.png)
 
@@ -19,20 +19,22 @@
 ## 使用
 
 ```fish
-wd-panel gui     # 開啟設定程式（應用程式選單裡叫「WD Panel 設定」）
-wd-panel a       # 切換到 A 入侵網路，b 目標檔案、c 開機序列也一樣
-wd-panel off     # 還原成原本的面板
-wd-panel status  # 看目前是哪一款
-wd-panel sync    # 手動改過設定檔後，套到執行中的面板
+custom-panel gui      # 開啟設定程式（應用程式選單裡叫「KDE 自訂面板」）
+custom-panel network  # 切換到「入侵網路」
+custom-panel target   # 切換到「目標檔案」
+custom-panel boot     # 切換到「開機序列」
+custom-panel off      # 還原成原本的面板
+custom-panel status   # 看目前是哪一款
+custom-panel sync     # 手動改過設定檔後，套到執行中的面板
 ```
 
-- 第一次套用時，原本的面板設定會備份到 `~/.local/state/wd-panel/original/`，`off` 用它還原，套用期間新釘選的程式會保留。
+- 第一次套用時，原本的面板設定會備份到 `~/.local/state/custom-panel/original/`，`off` 用它還原，套用期間新釘選的程式會保留。
 - 套用期間會拿掉虛擬桌面切換器、原本的時鐘、分隔線和「顯示桌面」按鈕，`off` 之後會回來。
-- 搭配的桌布在 `~/.local/share/wallpapers/WatchDogs-{A,B,C}.png`，要自己換。
+- 搭配的桌布在 `~/.local/share/wallpapers/WatchDogs-{Network,Target,Boot}.png`，要自己換。
 
 ## 設定
 
-三款面板各有一份設定，在設定程式裡調整會立刻出現在面板上，不用重新啟動。存在 `~/.config/wd-panel/config.json`，沒寫到或寫錯的項目用預設值（`theme/plasmoid/contents/defaults.json`）。
+三款面板各有一份設定，在設定程式裡調整會立刻出現在面板上，不用重新啟動。存在 `~/.config/custom-panel/config.json`，沒寫到或寫錯的項目用預設值（`theme/plasmoid/contents/defaults.json`）。
 
 | 項目 | 範圍 | 說明 |
 |---|---|---|
@@ -46,17 +48,18 @@ wd-panel sync    # 手動改過設定檔後，套到執行中的面板
 | `fps`（共用） | 10～60 | 圖示每秒更新幾次 |
 | `battery_saver`（共用） | 開關 | 用電池時停止平時運轉，只留脈衝 |
 
-CPU 用量（單一核心，實際桌面 B 款量 14 秒）：平時運轉關閉 3.5%，開啟（每秒 30 格）7.5%。
+CPU 用量（單一核心，實際桌面「目標檔案」量 14 秒）：平時運轉關閉 3.5%，開啟（每秒 30 格）7.5%。
 
 ## 檔案
 
 | 路徑 | 內容 |
 |---|---|
-| `wd-panel` | 切換、還原、同步設定的 Python 腳本 |
+| `custom-panel` | 切換、還原、同步設定的 Python 腳本 |
 | `src/` | 設定程式：Rust 用 [cxx-qt](https://github.com/KDAB/cxx-qt)，介面是 Kirigami（[KDE 官方的 Rust 教學](https://develop.kde.org/docs/getting-started/rust/rust-app/)用的組合） |
 | `theme/build.py` | 產生三個 Plasma 主題和小工具用的 SVG |
-| `theme/plasmoid/` | 小工具 `local.watchdogs.panel`：監控、時鐘、背景、動畫 |
+| `theme/plasmoid/` | 小工具 `local.custompanel`：監控、時鐘、背景、動畫 |
 | `theme/plasmoid/contents/ui/emblems.js` | 所有啟動器圖示的畫法。設定程式透過 `src/qml/` 裡的符號連結共用同一份 |
+| `theme/plasmoid/contents/ui/Preview.qml` | 設定程式上方的三款預覽，用面板自己的元件組成，從安裝位置載入 |
 | `theme/wallpapers/` | 三張 3840×2160 桌布 |
 
 ### 新增圖示

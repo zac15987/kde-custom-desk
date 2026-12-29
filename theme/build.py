@@ -29,7 +29,7 @@ def frame(prefix,ox,oy,fill,fo,border,r=8,bracket=None,dot=None):
     for s in('top','bottom','left','right'): e+=f'<rect id="{p}hint-{s}-margin" x="{ox}" y="{oy+52}" width="8" height="8" fill="#f0f" fill-opacity="0"/>'
     return e
 def tasks(v):
-    r=0 if v=='c' else 8
+    r=0 if v=='boot' else 8
     st=[('',K,.62,G,None,None),('normal',K,.72,'#8fa3af',None,C),('focus',WH,1,WH,C,C),('hover','#16323c',1,C,None,None),('attention','#3a1c16',1,S,S,S),('minimized','#14181b',.6,'#39444c',None,'#8fa3af'),('progress',C,.35,None,None,None),('launcher',K,.62,G,None,None)]
     o=''.join(frame(n,20+i*70,10,f,fo,b,r,br,d) for i,(n,f,fo,b,br,d) in enumerate(st))
     # the small mark on grouped windows
@@ -45,8 +45,8 @@ def panelbg(v):
     return svg(60,120,o)
 def pattern(v):
     global NET
-    random.seed({'a':6,'b':3,'c':8}[v]); W=480; H=60; body=''
-    if v=='a':
+    random.seed({'network':6,'target':3,'boot':8}[v]); W=480; H=60; body=''
+    if v=='network':
         n=8; pts=[(i*W/n+(random.randint(-14,14) if i else 0),[8,36,16,42,10,30,18,40][i]) for i in range(n)]
         pts+=[(x+W,y) for x,y in pts[:3]]
         for i in range(n):
@@ -70,9 +70,9 @@ def pattern(v):
                     A=p1 if p1[0]>=0 else (0,y(0)); B=p2 if p2[0]<=W else (W,y(W))
                     body+=f'<path d="M{A[0]:.1f} {A[1]:.1f}L{B[0]:.1f} {B[1]:.1f}" stroke="#8fa3af" stroke-opacity=".5" stroke-width="1.2"/>'
         for x,y in pts[1:n]: body+=f'<rect x="{x-2.5:.1f}" y="{y-2.5}" width="5" height="5" fill="{L}" fill-opacity=".8"/>'
-    if v=='b': body+=f'<rect y="{H//2}" width="{W}" height="1" fill="{L}" fill-opacity=".35"/>'+''.join(f'<rect x="{x}" y="{H//2-3}" width="7" height="7" fill="{K}" stroke="{L}" stroke-opacity=".5"/>' for x in (60,300))
-    if v=='c': body+=''.join(f'<rect x="{x}" y="{y}" width="1.500" height="1.500" fill="#5c6a74" fill-opacity=".55"/>' for x in range(4,W,8) for y in range(5,H,8))
-    if v=='a': NET=[[round(x,1),y] for x,y in pts[:n]]
+    if v=='target': body+=f'<rect y="{H//2}" width="{W}" height="1" fill="{L}" fill-opacity=".35"/>'+''.join(f'<rect x="{x}" y="{H//2-3}" width="7" height="7" fill="{K}" stroke="{L}" stroke-opacity=".5"/>' for x in (60,300))
+    if v=='boot': body+=''.join(f'<rect x="{x}" y="{y}" width="1.500" height="1.500" fill="#5c6a74" fill-opacity=".55"/>' for x in range(4,W,8) for y in range(5,H,8))
+    if v=='network': NET=[[round(x,1),y] for x,y in pts[:n]]
     return svg(W,H,body)
 
 # ---------- pictograms and emblem ----------
@@ -81,12 +81,12 @@ PI={'cpu':'<rect x="6" y="6" width="12" height="12"/><rect x="10" y="10" width="
 'mem':'<path d="M2 7h20v10H2zM6 7v5M10 7v5M14 7v5M18 7v5M5 17v3M9 17v3M15 17v3M19 17v3"/>'}
 def emblem(v):
     """Static launcher icon, only seen if the animated one (emblems.js) cannot load."""
-    cx=cy=50; h={'a':32,'b':33,'c':30}[v]; c=WH; sw=4.5   # black and white only, one triangle: more lines or colours turn to mush at 48 px
+    cx=cy=50; h={'network':32,'target':33,'boot':30}[v]; c=WH; sw=4.5   # black and white only, one triangle: more lines or colours turn to mush at 48 px
     P=[(cx+h*math.sin(math.pi/3*i),cy-h*math.cos(math.pi/3*i)) for i in range(6)]; pt=lambda i:f'{P[i][0]:.1f} {P[i][1]:.1f}'
     o=''
-    if v=='b': o+=f'<path d="M0 0H100V100H16L0 84Z" fill="{K}"/>'+''.join(f'<path transform="rotate({a} 50 50)" d="M37 14L50 4L63 14" fill="none" stroke="{WH}" stroke-width="5"/>' for a in(0,90,180,270))
-    if v=='c': o+=f'<path d="M50 4L96 50L50 96L4 50Z" fill="#050607" stroke="{L}" stroke-width="2.5"/>'
-    if v=='a': o+=f'<circle cx="50" cy="50" r="39" fill="{K}" stroke="{c}" stroke-width="3"/>'
+    if v=='target': o+=f'<path d="M0 0H100V100H16L0 84Z" fill="{K}"/>'+''.join(f'<path transform="rotate({a} 50 50)" d="M37 14L50 4L63 14" fill="none" stroke="{WH}" stroke-width="5"/>' for a in(0,90,180,270))
+    if v=='boot': o+=f'<path d="M50 4L96 50L50 96L4 50Z" fill="#050607" stroke="{L}" stroke-width="2.5"/>'
+    if v=='network': o+=f'<circle cx="50" cy="50" r="39" fill="{K}" stroke="{c}" stroke-width="3"/>'
     o+=f'<path d="M{"L".join(pt(i) for i in range(6))}Z" fill="{K}" stroke="{c}" stroke-width="{sw}" stroke-linejoin="round"/>'+f'<path d="M{pt(0)}L{pt(2)}L{pt(4)}Z" fill="none" stroke="{c}" stroke-width="{sw}" stroke-linejoin="round"/>'
     return svg(100,100,o)
 
@@ -102,14 +102,14 @@ def colors(name):
         if l.startswith(('ColorScheme=','Name=')): l=l.split('=')[0]+'='+name
         out.append(l)
     return '\n'.join(out)+'\n'
-for v,n in(('a','入侵網路'),('b','目標檔案'),('c','開機序列')):
+for v,n in(('network','入侵網路'),('target','目標檔案'),('boot','開機序列')):
     d=f'plasma/desktoptheme/watchdogs-{v}/'
-    w(d+'metadata.json',json.dumps({"KPlugin":{"Id":f"watchdogs-{v}","Name":f"Watch Dogs {v.upper()} {n}","Description":"Watch Dogs inspired panel","License":"MIT","Version":"2.0"},"X-Plasma-API":"5.0"},ensure_ascii=False,indent=2))
-    w(d+'plasmarc','[AdaptiveTransparency]\nenabled=false\n'); w(d+'colors',colors(f'Watch Dogs {v.upper()}'))
-    w(d+'widgets/panel-background.svg',panelbg(v)); w(f'plasma/plasmoids/local.watchdogs.panel/contents/ui/img/pattern-{v}.svg',pattern(v)); w(d+'widgets/tasks.svg',tasks(v))
-    w(f'plasma/plasmoids/local.watchdogs.panel/contents/ui/img/emblem-{v}-base.svg',emblem(v))
-for k,i in PI.items(): w(f'plasma/plasmoids/local.watchdogs.panel/contents/ui/img/{k}.svg',svg(24,24,f'<g fill="none" stroke="{C}" stroke-width="2" stroke-linejoin="round">{i}</g>'))
-w('plasma/plasmoids/local.watchdogs.panel/contents/ui/img/marks.svg',svg(60,46,''.join(f'<rect x="{2+i*7}" y="{4+j*7}" width="2" height="2" fill="#8fa3af"/>' for i in range(8) for j in range(4))+''.join(f'<path d="M{2+i*11} 38l5 5M{7+i*11} 38l-5 5" stroke="#8fa3af" stroke-width="1.500"/>' for i in range(5))))
-w('plasma/plasmoids/local.watchdogs.panel/contents/ui/img/marks-hot.svg',svg(60,46,''.join(f'<rect x="{2+i*7}" y="{4+j*7}" width="2" height="2" fill="#12c8f4"/>' for i in range(8) for j in range(4))+''.join(f'<path d="M{2+i*11} 38l5 5M{7+i*11} 38l-5 5" stroke="#12c8f4" stroke-width="1.500"/>' for i in range(5))))
-w('plasma/plasmoids/local.watchdogs.panel/contents/ui/img/net.js','.pragma library\nvar points='+json.dumps(NET)+'\n')
-shutil.copytree(os.path.join(HERE,'plasmoid'),os.path.join(OUT,'plasma/plasmoids/local.watchdogs.panel'),dirs_exist_ok=True)
+    w(d+'metadata.json',json.dumps({"KPlugin":{"Id":f"watchdogs-{v}","Name":f"Watch Dogs {n}","Description":"Watch Dogs inspired panel","License":"MIT","Version":"2.0"},"X-Plasma-API":"5.0"},ensure_ascii=False,indent=2))
+    w(d+'plasmarc','[AdaptiveTransparency]\nenabled=false\n'); w(d+'colors',colors(f'Watch Dogs {v}'))
+    w(d+'widgets/panel-background.svg',panelbg(v)); w(f'plasma/plasmoids/local.custompanel/contents/ui/img/pattern-{v}.svg',pattern(v)); w(d+'widgets/tasks.svg',tasks(v))
+    w(f'plasma/plasmoids/local.custompanel/contents/ui/img/emblem-{v}-base.svg',emblem(v))
+for k,i in PI.items(): w(f'plasma/plasmoids/local.custompanel/contents/ui/img/{k}.svg',svg(24,24,f'<g fill="none" stroke="{C}" stroke-width="2" stroke-linejoin="round">{i}</g>'))
+w('plasma/plasmoids/local.custompanel/contents/ui/img/marks.svg',svg(60,46,''.join(f'<rect x="{2+i*7}" y="{4+j*7}" width="2" height="2" fill="#8fa3af"/>' for i in range(8) for j in range(4))+''.join(f'<path d="M{2+i*11} 38l5 5M{7+i*11} 38l-5 5" stroke="#8fa3af" stroke-width="1.500"/>' for i in range(5))))
+w('plasma/plasmoids/local.custompanel/contents/ui/img/marks-hot.svg',svg(60,46,''.join(f'<rect x="{2+i*7}" y="{4+j*7}" width="2" height="2" fill="#12c8f4"/>' for i in range(8) for j in range(4))+''.join(f'<path d="M{2+i*11} 38l5 5M{7+i*11} 38l-5 5" stroke="#12c8f4" stroke-width="1.500"/>' for i in range(5))))
+w('plasma/plasmoids/local.custompanel/contents/ui/img/net.js','.pragma library\nvar points='+json.dumps(NET)+'\n')
+shutil.copytree(os.path.join(HERE,'plasmoid'),os.path.join(OUT,'plasma/plasmoids/local.custompanel'),dirs_exist_ok=True)

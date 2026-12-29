@@ -2,17 +2,17 @@ import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls as Controls
 import org.kde.kirigami as Kirigami
-import local.watchdogs.config
+import local.custompanel.config
 import "emblems.js" as Emblems
 
 Kirigami.ApplicationWindow {
     id: win
-    title: "WD Panel 設定"
-    width: 1120; height: 780
-    minimumWidth: 760; minimumHeight: 520
-    readonly property var names: ({ a: "A 入侵網路", b: "B 目標檔案", c: "C 開機序列" })
+    title: "KDE 自訂面板"
+    width: 1160; height: 820
+    minimumWidth: 800; minimumHeight: 600
+    readonly property var names: ({ network: "入侵網路", target: "目標檔案", boot: "開機序列" })
     property var cfg: JSON.parse(backend.load())
-    property string edit: "b"
+    property string edit: "network"
     readonly property var t: cfg.themes[edit]
     readonly property bool live: backend.current === edit
     readonly property bool idling: t.animate && t.idle
@@ -22,7 +22,7 @@ Kirigami.ApplicationWindow {
     function set(key, value) { if (t[key] === value) return; const c = JSON.parse(JSON.stringify(cfg)); c.themes[edit][key] = value; cfg = c; later.restart() }
     function setAll(key, value) { if (cfg[key] === value) return; const c = JSON.parse(JSON.stringify(cfg)); c[key] = value; cfg = c; later.restart() }
     function reset() { const c = JSON.parse(JSON.stringify(cfg)); c.themes[edit] = JSON.parse(backend.defaults()).themes[edit]; cfg = c; later.restart() }
-    function pulse() { hero.play(); for (let i = 0; i < cards.count; i++) cards.itemAt(i).play() }
+    function pulse() { hero.play(); for (let i = 0; i < cards.count; i++) cards.itemAt(i).play(); for (let i = 0; i < looks.count; i++) looks.itemAt(i).play() }
 
     Backend { id: backend; property bool known: false; onCurrentChanged: { if (!known && current in win.names) win.edit = current; known = true } }
     Timer { id: later; interval: 150; onTriggered: backend.save(JSON.stringify(win.cfg)) }
@@ -45,22 +45,60 @@ Kirigami.ApplicationWindow {
         Controls.Label { text: line.shown; horizontalAlignment: Text.AlignRight; Layout.preferredWidth: Kirigami.Units.gridUnit * 3.2 }
     }
 
-    header: Controls.ToolBar {
-        contentItem: RowLayout {
+    // the three panels, drawn live with their current settings
+    header: Rectangle {
+        color: Kirigami.Theme.backgroundColor
+        implicitHeight: list.implicitHeight + Kirigami.Units.largeSpacing * 2
+        ColumnLayout {
+            id: list
+            anchors { left: parent.left; right: parent.right; top: parent.top; margins: Kirigami.Units.largeSpacing }
             spacing: Kirigami.Units.smallSpacing
             Repeater {
-                model: ["a", "b", "c"]
-                Controls.ToolButton { required property string modelData; text: win.names[modelData] + (backend.current === modelData ? "（使用中）" : ""); checkable: true; autoExclusive: true; checked: win.edit === modelData; onClicked: win.edit = modelData }
+                id: looks
+                model: ["network", "target", "boot"]
+                Controls.ItemDelegate {
+                    id: look
+                    required property string modelData
+                    readonly property var own: win.cfg.themes[modelData]
+                    readonly property bool using: backend.current === modelData
+                    function play() { if (strip.item && own.animate) strip.item.pulse() }
+                    Layout.fillWidth: true
+                    highlighted: win.edit === modelData; text: win.names[modelData]
+                    Accessible.description: using ? "使用中" : ""
+                    onClicked: win.edit = modelData
+                    contentItem: RowLayout {
+                        spacing: Kirigami.Units.largeSpacing
+                        Controls.Label { text: look.text; font.bold: true; Layout.preferredWidth: Kirigami.Units.gridUnit * 4.5; color: look.highlighted ? Kirigami.Theme.highlightedTextColor : Kirigami.Theme.textColor }
+                        Item {
+                            id: frame
+                            // drawn at real size, scaled down when the window is narrower than a panel
+                            readonly property real natural: strip.item ? strip.item.implicitWidth : 1100
+                            readonly property real zoom: Math.min(1, width / natural)
+                            Layout.fillWidth: true; Layout.preferredHeight: 76 * zoom; clip: true
+                            Loader {
+                                id: strip
+                                source: backend.dataDir() + "/plasma/plasmoids/local.custompanel/contents/ui/Preview.qml"
+                                scale: frame.zoom; transformOrigin: Item.TopLeft
+                                onLoaded: {
+                                    item.variant = look.modelData; item.dataDir = backend.dataDir()
+                                    item.cfg = Qt.binding(() => look.own); item.fps = Qt.binding(() => win.cfg.fps)
+                                    item.running = Qt.binding(() => look.own.animate && look.own.idle); item.width = Qt.binding(() => frame.width / frame.zoom); item.height = 76
+                                }
+                            }
+                            // the preview only shows; a click anywhere on it picks the panel
+                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: look.clicked() }
+                            Controls.Label { anchors.centerIn: parent; visible: strip.status === Loader.Error; text: "無法顯示預覽：找不到已安裝的面板元件，請執行 install.fish" }
+                        }
+                        Controls.Button { text: look.using ? "使用中" : "套用"; icon.name: "dialog-ok-apply"; enabled: !look.using && !backend.busy; Layout.preferredWidth: Kirigami.Units.gridUnit * 5; onClicked: { win.edit = look.modelData; backend.apply(look.modelData) } }
+                    }
+                }
             }
-            Item { Layout.fillWidth: true }
-            Controls.BusyIndicator { running: backend.busy; visible: running; implicitHeight: Kirigami.Units.iconSizes.medium; implicitWidth: implicitHeight }
-            Controls.Button { text: "還原原本的面板"; icon.name: "edit-undo"; visible: backend.current in win.names; enabled: !backend.busy; onClicked: undo.open() }
-            Controls.Button { text: win.live ? "使用中" : "套用這款"; icon.name: "dialog-ok-apply"; highlighted: !win.live; enabled: !win.live && !backend.busy; onClicked: backend.apply(win.edit) }
         }
+        Kirigami.Separator { anchors { left: parent.left; right: parent.right; bottom: parent.bottom } }
     }
     Kirigami.PromptDialog {
         id: undo
-        title: "還原原本的面板？"; subtitle: "會換回套用 WD Panel 之前的面板。這裡的設定會留著，之後可以再套用。"
+        title: "還原原本的面板？"; subtitle: "會換回套用 KDE 自訂面板 之前的面板。這裡的設定會留著，之後可以再套用。"
         standardButtons: Kirigami.Dialog.Ok | Kirigami.Dialog.Cancel
         onAccepted: backend.apply("off")
     }
@@ -83,7 +121,7 @@ Kirigami.ApplicationWindow {
                     }
                     Controls.Label { text: Emblems.find(win.t.icon).name + "：" + Emblems.find(win.t.icon).idle; wrapMode: Text.Wrap; Layout.fillWidth: true }
 
-                    Head { text: "這一款面板" }
+                    Head { text: "「" + win.names[win.edit] + "」的設定" }
                     Controls.Switch { text: "播放動畫"; checked: win.t.animate; onToggled: win.set("animate", checked) }
                     Controls.Switch { text: "平時持續運轉"; enabled: win.t.animate; checked: win.t.idle; onToggled: win.set("idle", checked) }
                     Line { label: "運轉速度"; enabled: win.idling; from: .2; to: 3; step: .1; value: win.t.speed; shown: win.t.speed.toFixed(1) + " 倍"; onPicked: v => win.set("speed", v) }
@@ -146,6 +184,8 @@ Kirigami.ApplicationWindow {
                 color: backend.failed ? Kirigami.Theme.negativeTextColor : Kirigami.Theme.textColor
                 text: backend.message || (win.live ? "調整會直接出現在面板上。" : "這款目前沒有使用，調整會先存起來，套用後生效。")
             }
+            Controls.BusyIndicator { running: backend.busy; visible: running; implicitHeight: Kirigami.Units.iconSizes.medium; implicitWidth: implicitHeight }
+            Controls.Button { text: "還原原本的面板"; icon.name: "edit-undo"; visible: backend.current in win.names; enabled: !backend.busy; onClicked: undo.open() }
         }
     }
 }

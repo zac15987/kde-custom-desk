@@ -1,9 +1,9 @@
 [package]
-name = "wd-panel-config"
+name = "custom-panel-config"
 version = "0.1.0"
 edition = "2024"
 license = "MIT"
-description = "Settings app for the Watch Dogs style Plasma panel"
+description = "Settings app for the custom KDE Plasma panel"
 
 [dependencies]
 cxx = "1.0"

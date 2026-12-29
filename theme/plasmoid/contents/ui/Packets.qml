@@ -3,8 +3,8 @@ import "img/net.js" as Net
 // Little data packets that run along the network lines
 Item {
     id: k
-    property string variant: "a"
-    function pt(i) { const n = Net.points.length; return variant === "a" ? [Net.points[i % n][0] + 480 * Math.floor(i / n), Net.points[i % n][1] * height / 60] : [i * 60, height / 2] }
+    property string variant: "network"
+    function pt(i) { const n = Net.points.length; return variant === "network" ? [Net.points[i % n][0] + 480 * Math.floor(i / n), Net.points[i % n][1] * height / 60] : [i * 60, height / 2] }
     function play() { for (let i = 0; i < rep.count; i++) rep.itemAt(i).go(i) }
     Repeater { id: rep; model: 5
         Rectangle { id: r; property int at: 0; property int hops: 0

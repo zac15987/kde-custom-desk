@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=KDE 自訂面板
+Comment=切換面板外觀，調整啟動器圖示和動畫
+Exec=custom-panel-config
+Icon=local.custompanel.config
+Terminal=false
+Categories=Settings;Qt;KDE;
+Keywords=panel;taskbar;custom-panel;面板;工作列;

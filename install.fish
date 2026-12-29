@@ -14,14 +14,14 @@ mkdir -p $share/{plasma,wallpapers,applications,icons/hicolor/scalable/apps} $bi
 cp -r $out/plasma/. $share/plasma/; or exit 1
 rm -r $out
 cp theme/wallpapers/*.png $share/wallpapers/
-install -m755 wd-panel target/release/wd-panel-config $bin/; or exit 1
-string replace 'Exec=wd-panel-config' "Exec=$bin/wd-panel-config" <data/local.watchdogs.config.desktop >$share/applications/local.watchdogs.config.desktop
-cp data/local.watchdogs.config.svg $share/icons/hicolor/scalable/apps/
+install -m755 custom-panel target/release/custom-panel-config $bin/; or exit 1
+string replace 'Exec=custom-panel-config' "Exec=$bin/custom-panel-config" <data/local.custompanel.config.desktop >$share/applications/local.custompanel.config.desktop
+cp data/local.custompanel.config.svg $share/icons/hicolor/scalable/apps/
 echo "已安裝。"
 
 # 面板正在用的話，重新套用一次才會載入新版
-set now ($bin/wd-panel current 2>/dev/null)
-if contains -- "$now" a b c; and not set -q WD_NO_RESTART
-    $bin/wd-panel $now
+set now ($bin/custom-panel current 2>/dev/null)
+if contains -- "$now" network target boot; and not set -q PANEL_NO_RESTART
+    $bin/custom-panel $now
 end
-echo "開啟設定：wd-panel gui（或從應用程式選單找「WD Panel 設定」）"
+echo "開啟設定：custom-panel gui（或從應用程式選單找「KDE 自訂面板」）"

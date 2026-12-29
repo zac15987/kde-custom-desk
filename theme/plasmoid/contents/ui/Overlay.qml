@@ -27,13 +27,13 @@ Item {
         if (t) {
             o.pview = t
             const k = o.applet("org.kde.plasma.kickoff"), tr = o.applet("org.kde.plasma.systemtray"), ic = o.applet("org.kde.plasma.icontasks")
-            o.parts = o.walk(t, i => i.wdPart !== undefined, [])
-            const g = o.parts.find(i => i.wdPart === "gap")
+            o.parts = o.walk(t, i => i.panelPart !== undefined, [])
+            const g = o.parts.find(i => i.panelPart === "gap")
             const list = ic ? o.walk(ic, i => String(i).startsWith("TaskList"), [])[0] : null
             if (k && tr && g && list) {
                 running = false
                 emblem.parent = k; emblem.visible = true; o.stock = o.walk(k, i => String(i).startsWith("Icon"), [])[0] || null
-                tray.parent = tr; tray.visible = o.variant !== "c"
+                tray.parent = tr; tray.visible = o.variant !== "boot"
                 o.taskList = list; list.childrenChanged.connect(o.dress); o.dress()
                 for (let p = g; p && p !== t; p = p.parent) { p.xChanged.connect(o.measure); p.widthChanged.connect(o.measure) }
                 o.gap = g; o.measure(); stage.parent = t; stage.visible = true; o.ready = true; grow.start()
@@ -41,7 +41,7 @@ Item {
             } }
         if (++o.tries > 60) running = false } }
     function dress() { for (const c of taskList.children) { if (!c.model || c.highlighted === undefined) continue
-        let fx = null; for (const x of c.children) if (x.wdFx) fx = x
+        let fx = null; for (const x of c.children) if (x.isTileFx) fx = x
         if (!fx) fx = fxC.createObject(c, { task: c })
         const f = fx; const place = () => { if (f && c && o.pview) f.cx = c.mapToItem(o.pview, c.width / 2, 0).x }; c.xChanged.connect(place); place() } }
     Component { id: fxC; TaskFx { wave: o.wave; animate: o.animate } }
@@ -100,7 +100,7 @@ Item {
               + poly("left", 0, L, [[6, 3], [L - 12, 3], [L, 15], [L, H - 3], [18, H - 3], [6, H - 15]])
               + `<rect id="center" x="${L}" width="${W - L - R}" height="${H}" fill="#000" fill-opacity="0"/>`
               + poly("right", W - R, R, [[R - 6, 3], [12, 3], [0, 15], [0, H - 3], [R - 18, H - 3], [R - 6, H - 15]]) + `</svg>`
-        file.connectSource(`d="$XDG_RUNTIME_DIR/wd-panel"; f="$d/blur2-${plan}.svg"; mkdir -p "$d" && { [ -s "$f" ] || { printf '%s' '${svg}' > "$f.tmp" && mv "$f.tmp" "$f"; }; } && printf '%s' "$f"`)
+        file.connectSource(`d="$XDG_RUNTIME_DIR/custom-panel"; f="$d/blur2-${plan}.svg"; mkdir -p "$d" && { [ -s "$f" ] || { printf '%s' '${svg}' > "$f.tmp" && mv "$f.tmp" "$f"; }; } && printf '%s' "$f"`)
     }
     P5.DataSource { id: file; engine: "executable"; onNewData: (source, data) => { disconnectSource(source); if (data["exit code"] === 0 && data.stdout) shape.imagePath = data.stdout.trim() } }
     KSvg.FrameSvgItem { id: shape; parent: stage; visible: false; width: stage.width; height: stage.height }
@@ -114,10 +114,10 @@ Item {
     Timer { interval: Math.max(3, o.cfg.pulse) * 1000; repeat: true; running: o.animate && o.ready && o.cfg.pulse > 0; onTriggered: o.pulse() }
     property int passed: 0
     onWaveChanged: { if (wave < 0) { passed = 0; return }
-        for (let i = 0; i < parts.length; i++) if (!(passed & (1 << i)) && parts[i] && wave > parts[i].mapToItem(pview, 0, 0).x) { passed |= 1 << i; parts[i].wdPulse() } }
+        for (let i = 0; i < parts.length; i++) if (!(passed & (1 << i)) && parts[i] && wave > parts[i].mapToItem(pview, 0, 0).x) { passed |= 1 << i; parts[i].panelPulse() } }
     onAnimateChanged: { for (const p of parts) p.animateAll = animate }
 
-    Emblem { id: emblem; visible: false; z: 50; icon: o.cfg.icon || "orig-" + o.variant; speed: o.cfg.speed; glow: o.cfg.glow; fps: o.cfg.fps
+    Emblem { id: emblem; visible: false; z: 50; icon: o.cfg.icon; speed: o.cfg.speed; glow: o.cfg.glow; fps: o.cfg.fps
         idle: o.animate && o.cfg.idle && !(o.cfg.battery_saver && o.onBattery)
         size: parent ? Math.min(parent.width, parent.height) : 40; anchors.centerIn: parent }
     Rectangle { id: tray; visible: false; z: -1; anchors.centerIn: parent; width: parent ? parent.width + 4 : 0; height: 46; color: "#b00a0c0e"; border.width: 2; border.color: th.line }
