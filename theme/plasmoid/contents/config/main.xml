@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<kcfg xmlns="http://www.kde.org/standards/kcfg/1.0">
+  <kcfgfile name=""/>
+  <group name="General">
+    <entry name="part" type="String"><default>monitor</default></entry>
+    <entry name="variant" type="String"><default>a</default></entry>
+    <!-- written by wd-panel from ~/.config/wd-panel/config.json -->
+    <entry name="animate" type="Bool"><default>true</default></entry>
+    <entry name="icon" type="String"><default></default></entry>
+    <entry name="idle" type="Bool"><default>true</default></entry>
+    <entry name="speed" type="Double"><default>1</default></entry>
+    <entry name="glow" type="Double"><default>0.8</default></entry>
+    <entry name="pulse" type="Int"><default>8</default></entry>
+    <entry name="opacity" type="Double"><default>0.76</default></entry>
+    <entry name="fps" type="Int"><default>30</default></entry>
+    <entry name="battery_saver" type="Bool"><default>true</default></entry>
+  </group>
+</kcfg>

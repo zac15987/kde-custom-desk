@@ -1,0 +1,1 @@
+../../theme/plasmoid/contents/ui/Emblem.qml

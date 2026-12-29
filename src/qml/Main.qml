@@ -1,0 +1,151 @@
+import QtQuick
+import QtQuick.Layouts
+import QtQuick.Controls as Controls
+import org.kde.kirigami as Kirigami
+import local.watchdogs.config
+import "emblems.js" as Emblems
+
+Kirigami.ApplicationWindow {
+    id: win
+    title: "WD Panel 設定"
+    width: 1120; height: 780
+    minimumWidth: 760; minimumHeight: 520
+    readonly property var names: ({ a: "A 入侵網路", b: "B 目標檔案", c: "C 開機序列" })
+    property var cfg: JSON.parse(backend.load())
+    property string edit: "b"
+    readonly property var t: cfg.themes[edit]
+    readonly property bool live: backend.current === edit
+    readonly property bool idling: t.animate && t.idle
+    onEditChanged: if (!backend.busy && !backend.failed) backend.message = ""
+
+    // every change goes through here: update, then save once things settle
+    function set(key, value) { if (t[key] === value) return; const c = JSON.parse(JSON.stringify(cfg)); c.themes[edit][key] = value; cfg = c; later.restart() }
+    function setAll(key, value) { if (cfg[key] === value) return; const c = JSON.parse(JSON.stringify(cfg)); c[key] = value; cfg = c; later.restart() }
+    function reset() { const c = JSON.parse(JSON.stringify(cfg)); c.themes[edit] = JSON.parse(backend.defaults()).themes[edit]; cfg = c; later.restart() }
+    function pulse() { hero.play(); for (let i = 0; i < cards.count; i++) cards.itemAt(i).play() }
+
+    Backend { id: backend; property bool known: false; onCurrentChanged: { if (!known && current in win.names) win.edit = current; known = true } }
+    Timer { id: later; interval: 150; onTriggered: backend.save(JSON.stringify(win.cfg)) }
+    onClosing: if (later.running) { later.stop(); backend.save(JSON.stringify(cfg)) }
+    Timer { interval: Math.max(3, win.t.pulse) * 1000; repeat: true; running: win.active && win.t.animate && win.t.pulse > 0; onTriggered: win.pulse() }
+
+    component Head: Controls.Label { font.bold: true; Layout.topMargin: Kirigami.Units.largeSpacing }
+    component Line: RowLayout {
+        id: line
+        property alias label: name.text
+        property alias from: sl.from
+        property alias to: sl.to
+        property alias step: sl.stepSize
+        property real value
+        property string shown
+        signal picked(real v)
+        Layout.fillWidth: true
+        Controls.Label { id: name; Layout.preferredWidth: Kirigami.Units.gridUnit * 5 }
+        Controls.Slider { id: sl; Layout.fillWidth: true; value: line.value; onMoved: line.picked(Math.round(value * 100) / 100); Accessible.name: line.label }
+        Controls.Label { text: line.shown; horizontalAlignment: Text.AlignRight; Layout.preferredWidth: Kirigami.Units.gridUnit * 3.2 }
+    }
+
+    header: Controls.ToolBar {
+        contentItem: RowLayout {
+            spacing: Kirigami.Units.smallSpacing
+            Repeater {
+                model: ["a", "b", "c"]
+                Controls.ToolButton { required property string modelData; text: win.names[modelData] + (backend.current === modelData ? "（使用中）" : ""); checkable: true; autoExclusive: true; checked: win.edit === modelData; onClicked: win.edit = modelData }
+            }
+            Item { Layout.fillWidth: true }
+            Controls.BusyIndicator { running: backend.busy; visible: running; implicitHeight: Kirigami.Units.iconSizes.medium; implicitWidth: implicitHeight }
+            Controls.Button { text: "還原原本的面板"; icon.name: "edit-undo"; visible: backend.current in win.names; enabled: !backend.busy; onClicked: undo.open() }
+            Controls.Button { text: win.live ? "使用中" : "套用這款"; icon.name: "dialog-ok-apply"; highlighted: !win.live; enabled: !win.live && !backend.busy; onClicked: backend.apply(win.edit) }
+        }
+    }
+    Kirigami.PromptDialog {
+        id: undo
+        title: "還原原本的面板？"; subtitle: "會換回套用 WD Panel 之前的面板。這裡的設定會留著，之後可以再套用。"
+        standardButtons: Kirigami.Dialog.Ok | Kirigami.Dialog.Cancel
+        onAccepted: backend.apply("off")
+    }
+
+    RowLayout {
+        anchors.fill: parent; spacing: 0
+        Controls.ScrollView {
+            id: side
+            Layout.fillHeight: true; Layout.preferredWidth: Kirigami.Units.gridUnit * 20
+            contentWidth: availableWidth
+            ColumnLayout {
+                width: side.availableWidth
+                ColumnLayout {
+                    Layout.margins: Kirigami.Units.largeSpacing; Layout.fillWidth: true
+                    Rectangle {
+                        Layout.fillWidth: true; Layout.preferredHeight: 230; color: "#101518"; clip: true
+                        Emblem { id: hero; anchors.centerIn: parent; size: 150; icon: win.t.icon; speed: win.t.speed; glow: win.t.glow; fps: win.cfg.fps; idle: win.idling }
+                        Emblem { id: tiny; anchors { right: parent.right; bottom: parent.bottom; margins: 14 } size: 50; icon: win.t.icon; speed: win.t.speed; glow: win.t.glow; fps: win.cfg.fps; idle: win.idling
+                            Connections { target: hero; function onTurnsChanged() { tiny.play() } } }
+                    }
+                    Controls.Label { text: Emblems.find(win.t.icon).name + "：" + Emblems.find(win.t.icon).idle; wrapMode: Text.Wrap; Layout.fillWidth: true }
+
+                    Head { text: "這一款面板" }
+                    Controls.Switch { text: "播放動畫"; checked: win.t.animate; onToggled: win.set("animate", checked) }
+                    Controls.Switch { text: "平時持續運轉"; enabled: win.t.animate; checked: win.t.idle; onToggled: win.set("idle", checked) }
+                    Line { label: "運轉速度"; enabled: win.idling; from: .2; to: 3; step: .1; value: win.t.speed; shown: win.t.speed.toFixed(1) + " 倍"; onPicked: v => win.set("speed", v) }
+                    Line { label: "爐心藍光"; from: 0; to: 1; step: .05; value: win.t.glow; shown: win.t.glow > 0 ? Math.round(win.t.glow * 100) + "%" : "關閉"; onPicked: v => win.set("glow", v) }
+                    Line { label: "脈衝間隔"; enabled: win.t.animate; from: 2; to: 30; step: 1; value: win.t.pulse || 2; shown: win.t.pulse ? win.t.pulse + " 秒" : "關閉"; onPicked: v => win.set("pulse", v < 3 ? 0 : Math.round(v)) }
+                    Line { label: "背景濃度"; from: .2; to: 1; step: .02; value: win.t.opacity; shown: Math.round(win.t.opacity * 100) + "%"; onPicked: v => win.set("opacity", v) }
+                    RowLayout {
+                        Controls.Button { text: "預覽脈衝"; icon.name: "media-playback-start"; onClicked: win.pulse() }
+                        Controls.Button { text: "恢復預設"; icon.name: "edit-reset"; onClicked: win.reset() }
+                    }
+
+                    Head { text: "三款共用" }
+                    Controls.Switch { text: "用電池時停止平時運轉，只留脈衝"; checked: win.cfg.battery_saver; onToggled: win.setAll("battery_saver", checked) }
+                    RowLayout {
+                        Controls.Label { text: "圖示更新率"; Layout.preferredWidth: Kirigami.Units.gridUnit * 5 }
+                        Controls.ComboBox {
+                            readonly property var rates: [15, 20, 30, 60]
+                            model: rates.map(r => "每秒 " + r + " 格"); currentIndex: rates.indexOf(win.cfg.fps); onActivated: i => win.setAll("fps", rates[i])
+                        }
+                    }
+                }
+            }
+        }
+        Kirigami.Separator { Layout.fillHeight: true }
+        Controls.ScrollView {
+            id: right
+            Layout.fillWidth: true; Layout.fillHeight: true
+            contentWidth: availableWidth
+            GridLayout {
+                id: grid
+                width: right.availableWidth
+                columns: Math.max(2, Math.floor(width / 170)); rowSpacing: 0; columnSpacing: 0
+                Repeater {
+                    id: cards
+                    model: Emblems.icons.map(i => i.id)
+                    Controls.ItemDelegate {
+                        id: card
+                        required property string modelData
+                        readonly property bool chosen: win.t.icon === modelData
+                        function play() { em.play() }
+                        Layout.fillWidth: true; Layout.preferredHeight: 176; Layout.margins: Kirigami.Units.smallSpacing
+                        highlighted: chosen; text: Emblems.find(modelData).name
+                        onClicked: { win.set("icon", modelData); em.play() }
+                        contentItem: ColumnLayout {
+                            Rectangle { Layout.fillWidth: true; Layout.fillHeight: true; color: "#101518"; clip: true
+                                Emblem { id: em; anchors.centerIn: parent; size: 84; icon: card.modelData; speed: win.t.speed; glow: win.t.glow; fps: win.cfg.fps; idle: win.idling } }
+                            Controls.Label { text: card.text; Layout.alignment: Qt.AlignHCenter; font.bold: card.chosen; color: card.chosen ? Kirigami.Theme.highlightedTextColor : Kirigami.Theme.textColor }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    footer: Controls.ToolBar {
+        contentItem: RowLayout {
+            Kirigami.Icon { source: "dialog-error"; visible: backend.failed; Layout.preferredWidth: Kirigami.Units.iconSizes.small; Layout.preferredHeight: width }
+            Controls.Label {
+                Layout.fillWidth: true; wrapMode: Text.Wrap; maximumLineCount: 3; elide: Text.ElideRight
+                color: backend.failed ? Kirigami.Theme.negativeTextColor : Kirigami.Theme.textColor
+                text: backend.message || (win.live ? "調整會直接出現在面板上。" : "這款目前沒有使用，調整會先存起來，套用後生效。")
+            }
+        }
+    }
+}

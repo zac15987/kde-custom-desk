@@ -1,0 +1,160 @@
+#!/usr/bin/env python3
+"""wd-panel a|b|c|off|status|sync|gui
+
+  a b c    切換看門狗風格的 KDE 面板
+  off      還原成原本的面板
+  status   看目前是哪一款
+  sync     把 ~/.config/wd-panel/config.json 的設定套到執行中的面板，不用重新啟動
+  gui      開啟設定程式"""
+import json, os, re, shutil, subprocess, sys, time
+from pathlib import Path
+HOME=Path.home()
+CFG=Path(os.environ.get('XDG_CONFIG_HOME') or HOME/'.config')
+DATA=Path(os.environ.get('XDG_DATA_HOME') or HOME/'.local/share')
+STATE=Path(os.environ.get('XDG_STATE_HOME') or HOME/'.local/state')/'wd-panel'
+ORIG=STATE/'original'
+APPLETS,SHELL,THEME='plasma-org.kde.plasma.desktop-appletsrc','plasmashellrc','plasmarc'
+FILES=(APPLETS,SHELL,THEME)
+MINE='local.watchdogs.panel'
+CONFIG=CFG/'wd-panel/config.json'
+DEFAULTS=DATA/'plasma/plasmoids'/MINE/'contents/defaults.json'
+NAMES={'a':'A 入侵網路','b':'B 目標檔案','c':'C 開機序列'}
+DROP={MINE,'org.kde.plasma.pager','org.kde.plasma.digitalclock','org.kde.plasma.marginsseparator','org.kde.plasma.showdesktop'}
+UNIT='plasma-plasmashell.service'
+
+class Conf:
+    """KConfig file kept as ordered [header, lines] groups, so untouched parts stay byte for byte the same."""
+    def __init__(s,path):
+        s.path=path; s.g=[['',[]]]
+        for l in (path.read_text().splitlines() if path.exists() else []):
+            if l.startswith('['): s.g.append([l,[]])
+            else: s.g[-1][1].append(l)
+    def group(s,h,create=False):
+        for g in s.g:
+            if g[0]==h: return g
+        if create:
+            if s.g[-1][1] and s.g[-1][1][-1]!='': s.g[-1][1].append('')
+            s.g.append([h,['']]); return s.g[-1]
+    def get(s,h,k):
+        g=s.group(h)
+        return next((l.split('=',1)[1] for l in g[1] if l.startswith(k+'=')),None) if g else None
+    def set(s,h,k,v):
+        L=s.group(h,True)[1]; L[:]=[l for l in L if not l.startswith(k+'=')]
+        if v is not None:
+            i=len(L)
+            while i and L[i-1]=='': i-=1
+            L.insert(i,f'{k}={v}')
+    def under(s,h): return [g for g in s.g if g[0]==h or g[0].startswith(h+'[')]
+    def drop(s,h): s.g=[g for g in s.g if not(g[0]==h or g[0].startswith(h+'['))]
+    def save(s):
+        t=s.path.with_name(s.path.name+'.wd-tmp')
+        t.write_text('\n'.join(x for h,L in s.g for x in ([h] if h else [])+L).rstrip('\n')+'\n'); t.replace(s.path)
+
+def settings(v):
+    """Values for theme v: the user's file on top of the defaults. Anything missing or of the wrong type keeps its default."""
+    base=json.loads(DEFAULTS.read_text()); user={}
+    if CONFIG.exists():
+        try: user=json.loads(CONFIG.read_text())
+        except ValueError as e: print(f'{CONFIG} 讀不懂（{e}），改用預設值。',file=sys.stderr)
+    if not isinstance(user,dict): user={}
+    themes=user.get('themes') if isinstance(user.get('themes'),dict) else {}
+    out={k:x for k,x in base.items() if k!='themes'}|base['themes'][v]
+    for src in(user,themes.get(v)):
+        for k,x in (src.items() if isinstance(src,dict) else ()):
+            if k not in out: continue
+            t=type(out[k])
+            if type(x) is t or (t is float and type(x) is int): out[k]=x
+    return out
+text=lambda x:str(x).lower() if isinstance(x,bool) else str(x)
+
+def panel_id(c):
+    ids=[m[1] for h,_ in c.g if (m:=re.fullmatch(r'\[Containments\]\[(\d+)\]',h)) and c.get(h,'plugin')=='org.kde.panel']
+    ids=[i for i in ids if any(c.get(h,'plugin')=='org.kde.plasma.icontasks' for h,_ in c.g if h.startswith(f'[Containments][{i}][Applets]'))] or ids
+    if not ids: sys.exit('找不到面板設定，沒有做任何變更。')
+    return ids[0]
+def applets(c,pid):
+    return {m[1]:c.get(h,'plugin') for h,_ in c.g if (m:=re.fullmatch(rf'\[Containments\]\[{pid}\]\[Applets\]\[(\d+)\]',h))}
+def current():
+    c=Conf(CFG/APPLETS)
+    for i,p in applets(c,panel_id(c)).items():
+        if p==MINE: return c.get(f'[Containments][{panel_id(c)}][Applets][{i}][Configuration][General]','variant')
+def backup():
+    if ORIG.exists(): ORIG.rename(STATE/('original-'+time.strftime('%Y%m%d-%H%M%S')))
+    ORIG.mkdir(parents=True)
+    for f in FILES:
+        if (CFG/f).exists(): shutil.copy2(CFG/f,ORIG/f)
+
+def apply(v):
+    opts=settings(v)   # first, so a problem here stops before anything changes
+    c=Conf(CFG/APPLETS); pid=panel_id(c); base=f'[Containments][{pid}]'; A=applets(c,pid)
+    order=[i for i in (c.get(base+'[General]','AppletOrder') or ';'.join(A)).split(';') if i in A]
+    order+=[i for i in A if i not in order]
+    for i in list(order):
+        if A[i] in DROP: c.drop(f'{base}[Applets][{i}]'); order.remove(i)
+    nid=max(int(n) for h,_ in c.g for n in re.findall(r'\[(\d+)\]',h))
+    def add(part):
+        nonlocal nid; nid+=1; h=f'{base}[Applets][{nid}]'
+        c.set(h,'immutability','1'); c.set(h,'plugin',MINE)
+        c.set(h+'[Configuration][General]','part',part); c.set(h+'[Configuration][General]','variant',v)
+        if part=='monitor':
+            for k,x in opts.items(): c.set(h+'[Configuration][General]',k,text(x))
+        return str(nid)
+    pick=lambda p:[i for i in order if A[i]==p]
+    kick,tasks,tray=pick('org.kde.plasma.kickoff'),pick('org.kde.plasma.icontasks'),pick('org.kde.plasma.systemtray')
+    rest=[i for i in order if i not in kick+tasks+tray]
+    for i in tasks: c.set(f'{base}[Applets][{i}][Configuration][General]','iconSpacing','0'); c.set(f'{base}[Applets][{i}][Configuration][General]','fill','false')
+    for i in kick: c.set(f'{base}[Applets][{i}][Configuration][General]','icon',str(DATA/f'plasma/plasmoids/{MINE}/contents/ui/img/emblem-{v}-base.svg'))
+    new=([add('deco')] if v=='c' else [])+kick+tasks+rest+[add('gap')]+([add('deco')] if v=='b' else [])+[add('monitor')]+tray+[add('clock')]
+    c.set(base+'[General]','AppletOrder',';'.join(new)); c.save()
+    s=Conf(CFG/SHELL); h=f'[PlasmaViews][Panel {pid}]'
+    s.set(h,'floating','0'); s.set(h,'panelOpacity','2'); s.set(h+'[Defaults]','thickness','62'); s.save()
+    t=Conf(CFG/THEME); t.set('[Theme]','name',f'watchdogs-{v}'); t.save()
+
+def sync(v):
+    js='''const s=%s; let n=0
+for (const p of panels()) for (const w of p.widgets("%s")) { w.currentConfigGroup=["General"]
+  if (w.readConfig("part")=="monitor") { for (const k in s) w.writeConfig(k,s[k]); w.reloadConfig(); n++ } }
+print("synced "+n)'''%(json.dumps(settings(v)),MINE)
+    r=subprocess.run(['busctl','--user','--json=short','call','org.kde.plasmashell','/PlasmaShell','org.kde.PlasmaShell','evaluateScript','s',js],capture_output=True,text=True,timeout=15)
+    if r.returncode or 'synced 0' in r.stdout or 'synced' not in r.stdout: sys.exit('設定已存檔，但沒有套到執行中的面板：'+(r.stderr or r.stdout).strip())
+
+def restore():
+    c,o=Conf(CFG/APPLETS),Conf(ORIG/APPLETS); pid=panel_id(o); base=f'[Containments][{pid}]'
+    launch=lambda x:next(((h,x.get(h+'[Configuration][General]','launchers')) for h,_ in x.g if h.startswith(base+'[Applets]') and x.get(h,'plugin')=='org.kde.plasma.icontasks'),(None,None))
+    _,now=launch(c); at=next(i for i,g in enumerate(c.g) if g[0]==base); keep=o.under(base)
+    c.drop(base); c.g[at:at]=keep
+    h,_=launch(c)
+    if h and now: c.set(h+'[Configuration][General]','launchers',now)   # 套用期間新釘選的程式留著
+    c.save()
+    s,os_=Conf(CFG/SHELL),Conf(ORIG/SHELL); h=f'[PlasmaViews][Panel {pid}]'; s.drop(h); s.g+=os_.under(h); s.save()
+    t=Conf(CFG/THEME); t.set('[Theme]','name',Conf(ORIG/THEME).get('[Theme]','name'))
+    if not [l for l in t.group('[Theme]')[1] if l]: t.drop('[Theme]')
+    t.save()
+
+def main():
+    a=sys.argv[1].lower() if len(sys.argv)==2 else ''
+    if a not in ('a','b','c','off','status','current','sync','gui'): sys.exit(__doc__)
+    if a=='gui': os.execvp('wd-panel-config',['wd-panel-config'])
+    cur=current()
+    if a=='current': print(cur or 'off'); return   # for the settings app
+    if a=='sync':
+        if cur: sync(cur)
+        return
+    if a=='status': print('目前：'+(NAMES.get(cur) or '原本的面板')); return
+    if a=='off' and (not cur or not ORIG.exists()): print('目前就是原本的面板，沒有做任何變更。'); return
+    live=not os.environ.get('WD_NO_RESTART')
+    # plasmashell 結束時會寫回設定，所以要先停再改
+    if live: subprocess.run(['systemctl','--user','stop',UNIT],check=True)
+    try:
+        if a=='off': restore()
+        else:
+            if not cur: backup()
+            apply(a)
+    finally:
+        if live:
+            # 這個服務 1 分鐘內只能啟動 3 次；先把計數歸零，連續換款才不會被擋
+            subprocess.run(['systemctl','--user','reset-failed',UNIT],capture_output=True)
+            if subprocess.run(['systemctl','--user','start',UNIT]).returncode:
+                sys.exit(f'設定已寫入，但面板沒有啟動。請執行：systemctl --user reset-failed {UNIT}; systemctl --user start {UNIT}')
+    print('已還原成原本的面板。' if a=='off' else f'已套用 {NAMES[a]}。換款：wd-panel a|b|c，還原：wd-panel off')
+if __name__=='__main__': main()
