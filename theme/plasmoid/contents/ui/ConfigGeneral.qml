@@ -7,6 +7,6 @@ import org.kde.plasma.plasma5support as P5
 KCM.SimpleKCM {
     property string cfg_part
     property string cfg_variant
-    Kirigami.FormLayout { QQC2.Button { text: "開啟 KDE 自訂面板"; icon.name: "configure"; onClicked: run.connectSource("sh -c 'PATH=\\"$HOME/.local/bin:$PATH\\" exec custom-panel gui'") } }
+    Kirigami.FormLayout { QQC2.Button { text: "開啟 KDE Custom Desk"; icon.name: "configure"; onClicked: run.connectSource("sh -c 'PATH=\\"$HOME/.local/bin:$PATH\\" exec custom-panel gui'") } }
     P5.DataSource { id: run; engine: "executable"; onNewData: source => disconnectSource(source) }
 }

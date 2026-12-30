@@ -7,7 +7,7 @@ import "emblems.js" as Emblems
 
 Kirigami.ApplicationWindow {
     id: win
-    title: "KDE 自訂面板"
+    title: "KDE Custom Desk"
     width: 1160; height: 820
     minimumWidth: 800; minimumHeight: 600
     readonly property var names: ({ network: "入侵網路", target: "目標檔案", boot: "開機序列" })
@@ -107,7 +107,7 @@ Kirigami.ApplicationWindow {
     }
     Kirigami.PromptDialog {
         id: undo
-        title: "還原原本的面板？"; subtitle: "會換回套用 KDE 自訂面板 之前的面板。這裡的設定會留著，之後可以再套用。"
+        title: "還原原本的面板？"; subtitle: "會換回套用 KDE Custom Desk 之前的面板。這裡的設定會留著，之後可以再套用。"
         standardButtons: Kirigami.Dialog.Ok | Kirigami.Dialog.Cancel
         onAccepted: backend.apply("off")
     }

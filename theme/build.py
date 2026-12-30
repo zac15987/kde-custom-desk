@@ -116,7 +116,7 @@ w('plasma/plasmoids/local.custompanel/contents/ui/img/net.js','.pragma library\n
 ART={'sequence':'','network':'network-first.jpg network.jpg network-ink.png network-rest.png','target':'target-first.jpg target.jpg target-ink.png target-rest.png','boot':'boot.jpg boot-ink.png boot-rest.png','daylight':'daylight.jpg daylight-first.jpg daylight-when.png daylight-ink.png daylight-rest.png wave.qsb','reactor':'reactor-ink.png reactor-rest.png'}
 for v,n in(('sequence','幾何序列'),('network','入侵網路'),('target','目標檔案'),('daylight','白晝城市'),('boot','開機序列'),('reactor','反應爐')):
     d=f'plasma/look-and-feel/local.custompanel.splash.{v}/'; src=os.path.join(HERE,'splash')
-    w(d+'metadata.json',json.dumps({"KPackageStructure":"Plasma/LookAndFeel","KPlugin":{"Id":f"local.custompanel.splash.{v}","Name":f"KDE 自訂面板 {n}","Description":"Animated splash screen","License":"MIT","Version":"1.0"},"X-Plasma-APIVersion":"2"},ensure_ascii=False,indent=2))
+    w(d+'metadata.json',json.dumps({"KPackageStructure":"Plasma/LookAndFeel","KPlugin":{"Id":f"local.custompanel.splash.{v}","Name":f"KDE Custom Desk {n}","Description":"Animated splash screen","License":"MIT","Version":"1.0"},"X-Plasma-APIVersion":"2"},ensure_ascii=False,indent=2))
     w(d+'contents/splash/Splash.qml',open(os.path.join(src,'Splash.qml')).read().replace('@KIND@',v))
     for f in('SplashView.qml','SplashClock.qml','splash.js','scenes.js','emblems.js'): shutil.copy(os.path.join(src,f),os.path.join(OUT,d,'contents/splash',f))
     os.makedirs(os.path.join(OUT,d,'contents/splash/art'),exist_ok=True)

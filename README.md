@@ -25,7 +25,7 @@ cd kde-custom-desk
 ## 使用
 
 ```fish
-custom-panel gui      # 開啟設定程式（應用程式選單裡叫「KDE 自訂面板」）
+custom-panel gui      # 開啟設定程式（應用程式選單裡叫「KDE Custom Desk」）
 custom-panel network  # 切換到「入侵網路」
 custom-panel target   # 切換到「目標檔案」
 custom-panel boot     # 切換到「開機序列」

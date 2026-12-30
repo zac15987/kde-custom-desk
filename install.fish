@@ -24,4 +24,4 @@ set now ($bin/custom-panel current 2>/dev/null)
 if contains -- "$now" network target boot; and not set -q PANEL_NO_RESTART
     $bin/custom-panel $now
 end
-echo "開啟設定：custom-panel gui（或從應用程式選單找「KDE 自訂面板」）"
+echo "開啟設定：custom-panel gui（或從應用程式選單找「KDE Custom Desk」）"
