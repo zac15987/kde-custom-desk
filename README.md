@@ -1,6 +1,6 @@
-# kde-custom-panel
+# kde-custom-desk
 
-自製的 KDE Plasma 面板：可切換的外觀、15 種會動的啟動器圖示、5 款登入啟動畫面、3 張 4K 桌布，附一個用 Rust 寫的設定程式。目前有三款《Watch Dogs》風格的外觀，圖形都是自己重畫的，沒有使用遊戲的標誌或素材。
+自製的 KDE Plasma 桌面套件：可切換的面板外觀、15 種會動的啟動器圖示、5 款登入啟動畫面、3 張 4K 桌布，附一個用 Rust 寫的設定程式。目前有三款《Watch Dogs》風格的外觀，圖形都是自己重畫的，沒有使用遊戲的標誌或素材。
 
 ![三款面板：入侵網路、目標檔案、開機序列](docs/panels.png)
 
@@ -15,8 +15,8 @@
 環境：Plasma 6.8、Wayland。需要 `cargo`、`python3`、Qt 6、Kirigami 和 KAuth（CachyOS 的 KDE 版已內建）。
 
 ```fish
-git clone https://github.com/zac15987/kde-custom-panel.git
-cd kde-custom-panel
+git clone https://github.com/zac15987/kde-custom-desk.git
+cd kde-custom-desk
 ./install.fish
 ```
 
