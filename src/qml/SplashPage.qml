@@ -13,7 +13,7 @@ ColumnLayout {
     property bool full: false
     readonly property bool using: backend.splash === pick && backend.splashFull === full
     readonly property var about: ({
-        sequence: "細白線圖形快速閃切：亂碼收斂成 Login，游標打出 Plasma，接著是 X 矩陣、故障橫條和疊加的圖形，底下的細進度條逐格充滿。",
+        sequence: "細白線圖形快速閃切：亂碼收斂成 Login，游標打出 Plasma，接著是 X 矩陣、故障橫條和疊加的圖形，背景全黑。",
         network: "白色橫條劈開黑暗，留下一條光纜。從光纜接入後，訊號一個節點接一個節點佔領整張網，最後連成 PLASMA。",
         target: "掃描線把線框城市變成實體，準星逐棟比對，找到相符的才鎖定，接著打開檔案，一行行確認身分後放行。",
         boot: "從中心一點畫出標誌，訊號沿線傳到兩側，面板由上而下逐一組裝；之後全部跟著同一個節拍運轉。",
