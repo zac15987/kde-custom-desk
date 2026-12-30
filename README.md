@@ -1,6 +1,6 @@
 # kde-custom-desk
 
-自製的 KDE Plasma 桌面套件：可切換的面板外觀、15 種會動的啟動器圖示、6 款登入啟動畫面、9 張 4K 桌布，附一個用 Rust 寫的設定程式。目前有三款《Watch Dogs》風格的外觀，圖形都是自己重畫的，沒有使用遊戲的標誌或素材。
+自製的 KDE Plasma 桌面套件：可切換的面板外觀、15 種會動的啟動器圖示、6 款有音效的登入啟動畫面、9 張 4K 桌布，附一個用 Rust 寫的設定程式。目前有三款《Watch Dogs》風格的外觀，圖形都是自己重畫的，沒有使用遊戲的標誌或素材。
 
 ![三款面板：入侵網路、目標檔案、開機序列](docs/panels.png)
 
@@ -49,6 +49,8 @@ custom-panel splash off           # 換回原本的啟動畫面
 custom-panel splash status        # 看目前是哪一款
 ```
 
+**音效**：每款都有對應的音效，預設關閉。在「啟動畫面」分頁打開「音效」並調整音量，用「全螢幕試播」試聽。登入時要選「播完再進入桌面」才有聲音，而且需要 PipeWire（`pw-cat`）。音效全部由程式合成，沒有使用遊戲的音檔。
+
 款式：`sequence` 幾何序列、`network` 入侵網路、`target` 目標檔案、`daylight` 白晝城市（由暗轉亮）、`boot` 開機序列、`reactor` 反應爐。和面板分開設定，`custom-panel off` 不會動到它。
 
 ## 桌布
@@ -83,6 +85,7 @@ custom-panel wallpaper status             # 看目前各用哪一張
 | `opacity` | 0.2～1 | 面板背景濃度 |
 | `fps`（共用） | 10～60 | 圖示每秒更新幾次 |
 | `battery_saver`（共用） | 開關 | 用電池時停止平時運轉，只留脈衝 |
+| `splash.sound`、`splash.volume`（共用） | 開關、0～1 | 啟動畫面的音效和音量，預設關閉 |
 
 CPU 用量（單一核心，實際桌面「目標檔案」量 14 秒）：平時運轉關閉 3.5%，開啟（每秒 30 格）7.5%。
 
@@ -100,6 +103,7 @@ CPU 用量（單一核心，實際桌面「目標檔案」量 14 秒）：平時
 | `src/player.rs`、`src/qml/Player.qml` | 「播完再進入」用的播放器 |
 | `theme/wallpapers/` | 九張 3840×2160 桌布 |
 | `theme/art/` | 產生桌布和啟動畫面圖層的程式。`render.sh` 約 4 分鐘重畫全部，需要 Blender、Pillow、numpy、pycairo。`extra.py` 畫獨立主題和白晝城市，`hall.py` 是機房的 3D 場景，`chicago.sh` 用 [watch-dogs-fanmade](https://github.com/zac15987/watch-dogs-fanmade) 的城市模型產生 `chicago/`：白天由 `chicago.py`（Blender）算圖，夜晚從網頁截圖（結果已收在專案裡，平常不用跑） |
+| `theme/sounds/` | 啟動畫面的音效，由 `theme/art/sounds.py` 合成（需要 numpy、ffmpeg，約 10 秒）。`src/sound.rs` 負責播放，做法和研究紀錄在 [docs/sound-study.md](docs/sound-study.md) |
 | `theme/splash/wave.frag` | 白晝城市的掃描波。改過要用 `qsb` 重新編譯成 `art/wave.qsb`：`/usr/lib/qt6/bin/qsb --glsl "100 es,120,150" --hlsl 50 --msl 12 -o theme/splash/art/wave.qsb theme/splash/wave.frag` |
 | `src/login.cpp` | 透過 KDE 的授權機制更換登入畫面的桌布 |
 

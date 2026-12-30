@@ -1,6 +1,7 @@
 mod backend;
 mod player;
 mod settings;
+mod sound;
 
 unsafe extern "C" {
     /// login.cpp
@@ -58,4 +59,8 @@ fn play(options: player::Options) {
     if let Some(app) = app.as_mut() {
         app.exec();
     }
+    // the desktop is free from here on, only the last notes are left
+    drop(engine);
+    drop(app);
+    player::finish();
 }

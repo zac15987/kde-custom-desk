@@ -79,7 +79,7 @@ def settings(v):
         except ValueError as e: print(f'{CONFIG} 讀不懂（{e}），改用預設值。',file=sys.stderr)
     if not isinstance(user,dict): user={}
     themes=user.get('themes') if isinstance(user.get('themes'),dict) else {}
-    out={k:x for k,x in base.items() if k!='themes'}|base['themes'][v]
+    out={k:x for k,x in base.items() if k not in('themes','splash')}|base['themes'][v]
     for src in(user,themes.get(v)):
         for k,x in (src.items() if isinstance(src,dict) else ()):
             if k not in out: continue

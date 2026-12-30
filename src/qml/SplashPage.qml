@@ -8,6 +8,9 @@ import "splash.js" as Splash
 ColumnLayout {
     id: page
     required property var backend
+    required property var sound              // { sound, volume } from the settings
+    signal soundPicked(string key, var value)
+    signal trying()                          // about to play full screen: save first
     property bool shown: true                // on the visible tab of an active window
     property string pick: "sequence"
     property bool full: false
@@ -68,8 +71,14 @@ ColumnLayout {
             Controls.Label { text: page.about[page.pick]; wrapMode: Text.Wrap; Layout.fillWidth: true }
             Controls.Switch { text: "播完再進入桌面"; checked: page.full; onToggled: page.full = checked }
             Controls.Label { text: page.full ? "整段約 6～7 秒，最後揭開桌面。按任意鍵或點一下可以提早進入。" : "登入時桌面準備好就淡出，不等動畫播完。這裡的預覽和試播一律播到底。"; wrapMode: Text.Wrap; Layout.fillWidth: true; opacity: .75 }
+            RowLayout {
+                Controls.Switch { id: loud; text: "音效"; checked: page.sound.sound; onToggled: page.soundPicked("sound", checked) }
+                Controls.Slider { from: 0; to: 1; stepSize: .05; enabled: page.sound.sound; value: page.sound.volume; onMoved: page.soundPicked("volume", Math.round(value * 100) / 100); Accessible.name: "音效音量"; Layout.preferredWidth: Kirigami.Units.gridUnit * 9 }
+                Controls.Label { text: Math.round(page.sound.volume * 100) + "%"; enabled: page.sound.sound; Layout.preferredWidth: Kirigami.Units.gridUnit * 2.5 }
+                Controls.Label { text: page.full ? "音量另外受系統音量影響。用「全螢幕試播」可以試聽。" : "登入時要開「播完再進入桌面」才有聲音。"; elide: Text.ElideRight; Layout.fillWidth: true; opacity: .75 }
+            }
         }
-        Controls.Button { text: "全螢幕試播"; icon.name: "view-fullscreen"; onClicked: page.backend.trySplash(page.pick, true) }
+        Controls.Button { text: "全螢幕試播"; icon.name: "view-fullscreen"; onClicked: { page.trying(); page.backend.trySplash(page.pick, true) } }
         Controls.Button { text: "換回原本的"; icon.name: "edit-undo"; visible: page.backend.splash in page.about; enabled: !page.backend.busy; onClicked: page.backend.useSplash("off", false) }
         Controls.Button { text: page.using ? "使用中" : "套用"; icon.name: "dialog-ok-apply"; enabled: !page.using && !page.backend.busy; onClicked: page.backend.useSplash(page.pick, page.full) }
     }

@@ -1,5 +1,6 @@
 //! Plays a splash screen itself, so that it can finish before the desktop is uncovered.
 //! At login it takes the place of `ksplashqml`: same D-Bus name, same `setStage` calls from Plasma.
+use crate::sound::Sound;
 use cxx_qt::Threading;
 use cxx_qt_lib::QString;
 use std::{os::unix::process::CommandExt, pin::Pin, process::Command, sync::OnceLock, time::Duration};
@@ -14,6 +15,7 @@ pub struct Options {
     trying: bool,
 }
 static OPTIONS: OnceLock<Options> = OnceLock::new();
+static SOUND: OnceLock<Option<Sound>> = OnceLock::new();
 
 /// `--splash` at login, `--try-splash <style> [full]` from the settings app. None: not asked to play anything.
 pub fn options(args: &[String]) -> Option<Options> {
@@ -56,7 +58,17 @@ pub fn start(o: Options) {
         std::thread::sleep(Duration::from_secs(25));
         std::process::exit(0);
     });
+    let s = crate::settings::Settings::load(&crate::settings::path()).unwrap_or_default().splash;
+    if o.full && s.sound && s.volume > 0.0 {
+        let _ = SOUND.set(Sound::start(&o.style, s.volume));
+    }
     let _ = OPTIONS.set(o);
+}
+
+pub fn finish() {
+    if let Some(Some(sound)) = SOUND.get() {
+        sound.finish();
+    }
 }
 
 #[cxx_qt::bridge]
@@ -78,6 +90,9 @@ pub mod ffi {
         type Player = super::PlayerRust;
         #[qinvokable]
         fn listen(self: Pin<&mut Player>);
+        /// for every frame: keeps the sound with the picture
+        #[qinvokable]
+        fn follow(self: &Player, time: f64, leaving: f64, length: f64);
     }
     impl cxx_qt::Threading for Player {}
 }
@@ -116,6 +131,12 @@ impl Stages {
 }
 
 impl ffi::Player {
+    fn follow(&self, time: f64, leaving: f64, length: f64) {
+        if let Some(Some(sound)) = SOUND.get() {
+            sound.follow(time, leaving, length);
+        }
+    }
+
     fn listen(self: Pin<&mut Self>) {
         if self.trying {
             return;

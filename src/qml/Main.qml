@@ -21,12 +21,14 @@ Kirigami.ApplicationWindow {
     // every change goes through here: update, then save once things settle
     function set(key, value) { if (t[key] === value) return; const c = JSON.parse(JSON.stringify(cfg)); c.themes[edit][key] = value; cfg = c; later.restart() }
     function setAll(key, value) { if (cfg[key] === value) return; const c = JSON.parse(JSON.stringify(cfg)); c[key] = value; cfg = c; later.restart() }
+    function setSplash(key, value) { if (cfg.splash[key] === value) return; const c = JSON.parse(JSON.stringify(cfg)); c.splash[key] = value; cfg = c; later.restart() }
+    function saveNow() { if (later.running) { later.stop(); backend.save(JSON.stringify(cfg)) } }
     function reset() { const c = JSON.parse(JSON.stringify(cfg)); c.themes[edit] = JSON.parse(backend.defaults()).themes[edit]; cfg = c; later.restart() }
     function pulse() { hero.play(); for (let i = 0; i < cards.count; i++) cards.itemAt(i).play(); for (let i = 0; i < looks.count; i++) looks.itemAt(i).play() }
 
     Backend { id: backend; property bool known: false; onCurrentChanged: { if (!known && current in win.names) win.edit = current; known = true } }
     Timer { id: later; interval: 150; onTriggered: backend.save(JSON.stringify(win.cfg)) }
-    onClosing: if (later.running) { later.stop(); backend.save(JSON.stringify(cfg)) }
+    onClosing: saveNow()
     Timer { interval: Math.max(3, win.t.pulse) * 1000; repeat: true; running: win.active && win.t.animate && win.t.pulse > 0; onTriggered: win.pulse() }
 
     component Head: Controls.Label { font.bold: true; Layout.topMargin: Kirigami.Units.largeSpacing }
@@ -113,7 +115,8 @@ Kirigami.ApplicationWindow {
     }
 
     WallpaperPage { anchors.fill: parent; visible: tabs.currentIndex === 2; backend: backend }
-    SplashPage { anchors.fill: parent; visible: tabs.currentIndex === 1; shown: visible && win.active && !backend.trying; backend: backend }
+    SplashPage { anchors.fill: parent; visible: tabs.currentIndex === 1; shown: visible && win.active && !backend.trying; backend: backend
+        sound: win.cfg.splash; onSoundPicked: (k, v) => win.setSplash(k, v); onTrying: win.saveNow() }
     RowLayout {
         anchors.fill: parent; spacing: 0; visible: tabs.currentIndex === 0
         Controls.ScrollView {
