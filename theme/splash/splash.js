@@ -1,8 +1,9 @@
 .pragma library
 .import "emblems.js" as Emblems
+.import "scenes.js" as Scenes
 // The five splash screens, drawn on a Canvas. Shared by Plasma's own splash, our player and the settings app.
 // Each draws one frame from: t = seconds since the start, p = how far the login is (0..1), n = login steps done (3, 4, 5).
-// Space is 1600 x 1000 with the centre at 0,0. Everything must look right at any moment, because Plasma can end it at any time.
+// Space is 1600 x 1000 with the centre at 0,0, or for the ones with `art` the wallpaper's sheet, 1920 x 1080. Everything must look right at any moment, because Plasma can end it at any time.
 const C = '#12c8f4', W = '#fff', S = '#8fa3af', K = '#050708', TAU = Math.PI * 2
 const { sin, cos, min, max, floor, abs, exp, PI } = Math
 let c
@@ -36,11 +37,51 @@ function crystal(size, a, b, solid, wire) {
     const V = gem.V.map(v => cam(turn(v.map(x => x * size), a, b)))
     for (const f of gem.T) { const q = f.map(i => V[i]), z = (q[0][2] + q[1][2] + q[2][2]) / size / 2.4, front = z < 0; if (solid && front) { const m = (q[0][0] + q[1][0] + q[2][0] - q[0][1] - q[1][1] - q[2][1]) / size / 5; fill(q, solid * cl(.25 + .5 * -z + m), m > .22 ? W : C) } if (wire) line(q, front ? 3 : 1.5, wire * (front ? 1 : .3), W, false) }
 }
-// text cut into strips that jump sideways while g > 0
-function glitch(s, x, y, px, g, t, col = W) {
-    if (g <= 0) return text(s, x, y, px, 1, col, 'left', false)
-    for (let i = 0; i < 6; i++) { const h = px * 1.2 / 6, d = (rnd(i + floor(t * 30) * 7) - .5) * 130 * g; c.save(); c.beginPath(); c.rect(-800, y - px * .6 + i * h, 1600, h); c.clip(); text(s, x + d + 9 * g, y, px, .8, C, 'left', false); text(s, x + d, y, px, 1, col, 'left', false); c.restore() }
+// a white label with a pointer, as on the wallpapers; n = letters it will have
+function tag(x, y, s, n, px, blue) { const w = n * px * .602 + px * .9, h = px * 1.32, b = y - px * .75; box(x, b - h, w, h, 1, blue ? C : W); fill([[x, b - 1], [x + px * .85, b - 1], [x, y]], 1, blue ? C : W); text(s, x + px * .45, b - h / 2, px, 1, K) }
+// the faint grid of squares and diagonals, in the 1600 x 1000 space; o fades it in from the middle
+function grid(o) { if (o <= 0) return; const g = 50, r = 1150 * o; c.beginPath(); for (let i = -23; i <= 23; i++) { const v = i * g, h = Math.sqrt(max(0, r * r - v * v)); c.moveTo(v, -h); c.lineTo(v, h); c.moveTo(-h, v); c.lineTo(h, v) }
+    c.globalAlpha = .13; c.lineWidth = 1.2; c.strokeStyle = W; c.stroke(); c.beginPath(); for (let i = -36; i <= 36; i++) { const v = i * g; c.moveTo(v - 700, -700); c.lineTo(v + 700, 700); c.moveTo(v + 700, -700); c.lineTo(v - 700, 700) } c.globalAlpha = .06 * o; c.lineWidth = 1; c.stroke() }
+// the progress bar under the geometric sequence: a hairline scale of fine cells, small on purpose
+function loader(t, p, n) {
+    const N = 60, L = 210, y = 396, h = 7, pitch = 2 * L / N, open = out(seg(t, .05, .6)), full = p >= .985, head = full ? N : p / .985 * N, show = seg(t, .35, .7)
+    for (let i = 0; i < N; i++) {
+        if (abs(i + .5 - N / 2) > N / 2 * open) continue
+        const x = -L + i * pitch, age = head - i; box(x, y, pitch - 3, h, .14)
+        if (age > 0) { const k = min(1, age), hot = full ? 0 : cl(1 - age / 9); box(x, y, (pitch - 3) * k, h, 1, W); box(x, y, (pitch - 3) * k, h, full ? 1 : hot, C) }
+    }
+    if (!full && open === 1) { const x = -L + head * pitch - 1; at(x, y + h / 2, () => glow(26, .55)); box(x, y - 5, 1.6, h + 10) }
+    // hairline with a mark for every login step
+    box(-L * open, y + h + 8, 2 * L * open, 1, .3); box(-L, y + h + 8, 2 * L * min(p / .985, 1) * open, 1, .9, C)
+    for (let i = 0; i < 4; i++) { const X = -L + 2 * L * i / 3, on = p >= i / 3 * .985; if (abs(X) <= L * open + .1) at(X, y + h + 8.5, () => { const d = poly(4, 5); fill(d, 1, on ? i === 3 ? C : W : K); line(d, 1.4, on ? 1 : .45, W, false) }) }
+    if (show <= 0) return
+    const say = full ? 'ACCESS GRANTED' : ['OPENING SESSION', 'STARTING KWIN', 'LOADING PLASMA'][min(2, floor(p * 3))]
+    text(dec(say, min(show, full ? 1 : cl(p * 3 % 1 * 5)), t), -L, y - 15, 13, .85, full ? C : W); text(('00' + floor(100 * min(1, p / .985))).slice(-3), L, y - 15, 13, show, W, 'right')
 }
+// ---- pieces that build themselves (docs/animation-study.md says where these habits come from)
+// the first part of a line through the points q, k = 0..1
+function trace(q, k, w = 2, o = 1, col = W) { if (k <= 0) return; const d = q.slice(1).map((v, i) => Math.hypot(v[0] - q[i][0], v[1] - q[i][1])); let left = d.reduce((a, b) => a + b, 0) * cl(k); const r = [q[0]]
+    for (let i = 0; i < d.length && left > 0; i++) { const u = min(1, left / (d[i] || 1)); r.push([mix(q[i][0], q[i + 1][0], u), mix(q[i][1], q[i + 1][1], u)]); left -= d[i] } line(r, w, o, col) }
+// a frame grows out of two opposite corners until the ends meet
+function frame(x, y, w, h, k, o = 1, col = W) { trace([[x, y], [x + w, y], [x + w, y + h]], k, 2, o, col); trace([[x + w, y + h], [x, y + h], [x, y]], k, 2, o, col) }
+// new parts flicker once when they arrive: on, off, on
+const arrive = u => u <= 0 ? 0 : u < .3 ? .75 : u < .5 ? .15 : u < .72 ? 1 : u < .86 ? .4 : 1
+// a flat ring segment between two radii
+function slab(r0, r1, a, b, o = 1, col = W) { if (o <= 0 || r1 <= r0) return; c.beginPath(); c.arc(0, 0, r1, a - PI / 2, b - PI / 2, false); c.arc(0, 0, r0, b - PI / 2, a - PI / 2, true); c.closePath(); c.globalAlpha = cl(o); c.fillStyle = col; c.fill() }
+const PANEL = q => q[4] === 'build'
+// the point d pixels along the line q, or nothing beyond its end
+function along(q, d) { for (let i = 1; i < q.length; i++) { const l = Math.hypot(q[i][0] - q[i - 1][0], q[i][1] - q[i - 1][1]); if (d <= l) return [mix(q[i - 1][0], q[i][0], d / l), mix(q[i - 1][1], q[i][1], d / l)]; d -= l } }
+// the mesh as the signal sees it: how far every node is from the tap (at m), and every line from its nearer end
+const NODES = { k: 'SESSION', r: 'PIPEWIRE', d: 'KWIN', m: 'POLKIT', e: 'DBUS', c: 'PLASMA', i: 'NETWORK', n: 'SYSTEMD' }
+let taken
+function mesh() { if (taken) return taken; const { nodes: N, edges: E } = Scenes.network, D = { m: 0 }, len = (a, b) => Math.hypot(N[a][0] - N[b][0], N[a][1] - N[b][1])
+    for (let k = 0; k < 20; k++) for (const [a, b] of E) for (const [x, y] of [[a, b], [b, a]]) if (x in D && !(D[y] <= D[x] + len(x, y))) D[y] = D[x] + len(x, y)
+    return taken = { dist: D, edges: E.map(([a, b, w, o]) => { const [x, y] = D[a] <= D[b] ? [a, b] : [b, a]; return [x, y, D[x], len(a, b), w, o] }) } }
+const SCAN = [.6, 1.1], sweep = t => 1920 * io((t - SCAN[0]) / SCAN[1])   // how far the scan has come
+const passes = x => { const v = cl(x / 1920); return SCAN[0] + SCAN[1] * (v < .5 ? Math.cbrt(v / 4) : 1 - Math.cbrt(2 * (1 - v)) / 2) }   // ... and when it reaches x
+const join = t => seg(t, 3.7, 4.2)   // the drawn mesh hands over to the painted one
+// a square of the city sharpens in steps: -1 dark, 0..2 ever finer blocks, 3 the picture
+const focus = (i, t) => max(-1, min(3, floor((t - .22 - .34 * rnd(i * 3 + 7)) / .11)))
 const splashes = [
 { id: 'sequence', name: '幾何序列', length: 5.9, draw(t, p, n) {
     // A storyboard: shapes cut in and out like a console waking up. during(a, b) is true inside a scene, v is 0..1 through it.
@@ -51,6 +92,7 @@ const splashes = [
     const hex = (r, a = 0, o = 1) => line(poly(6, r, a), w, o, W, false), dia = (r, a = 0, cy = 0) => at(0, cy, () => line(poly(4, r, a), w, 1, W, false))
     const tri = (top, half, tip, col = W) => line([[-half, top], [half, top], [0, tip]], w, 1, col, false), ring = r => arc(r, 0, TAU, w)
 
+    grid(out(seg(t, .1, 1.4)))
     if (during(0, .1)) spokes(0, 185)
     if (during(.1, .2)) hex(mix(105, 210, seg(u, .1, .2)), PI / 6)
     // the hexagon spins to a stop while nonsense words grow and settle into Login
@@ -87,146 +129,170 @@ const splashes = [
     if (during(4.82, 5.16)) hex(mix(142, 184, seg(u, 4.82, 5.16) ** 2.4))
     if (during(5.16, 5.23) || during(5.29, 5.36)) { hex(190); cross(208, 205, 0, C) }
     if (during(5.42, 5.49) || during(5.53, 6.25)) { [74, 318, wide, 409].forEach((x, i) => box(-218, -152 + i * 72, x, 63, 1, i === 2 ? C : W)); if (u > 5.53) text(dec('PLASMA', seg(u, 5.53, 5.75), t), -200, 25, 52, 1, K, 'left', false) }
-    for (let i = 0; i < 6; i++) box(-78 + i * 28, 390, 16, 16, i < n ? 1 : i === n ? .3 + .3 * sin(t * 9) : .2, i < n ? W : S)
+    loader(t, p, n)
 } },
-{ id: 'network', name: '入侵網路', draw(t, p, n) {
-    // Flying through a tunnel made of the mesh. Ring k sits D * k ahead; even and odd rings are half a step apart, which gives the triangles.
-    const M = 15, N = 14, D = 280, F = 620, far = N * D, go = t * 260 + 1500 * (1 - exp(-1.6 * t)), first = floor(go / D), off = go - first * D
-    const roll = .22 * sin(t * .35), bx = 420 * sin(t * .5 + .6), by = 260 * cos(t * .41), front = far * (1 - out(t / 1.1))   // built from the far end towards the viewer
-    const ring = []
-    for (let k = 0; k <= N; k++) { const a = first + k, z = k * D - off + 150, q = z / far, V = []
-        for (let i = 0; i < M; i++) { const s = (a % 512) * 31 + i, g = TAU * (i + (a % 2) / 2 + (rnd(s) - .5) * .4) / M + roll, r = 640 * (.82 + .36 * rnd(s + 7)) + 26 * sin(t * 1.3 + s), zz = max(60, z + (rnd(s + 3) - .5) * 90)
-            V.push([(r * 1.25 * sin(g) + bx * q * q * 2) * F / zz, (-r * .9 * cos(g) + by * q * q * 2) * F / zz, zz]) }
-        ring.push(V) }
-    // the light sits at the far end: walls glow back there and fall into the dark towards the viewer, lines do the opposite
-    const lit = z => cl((z - 130) / 420) * cl((z - front) / 420 + (front < 1 ? 1 : 0)), haze = z => exp(-z / 1300), deep = z => cl(z / far) ** .8
-    // a pulse of light runs from the viewer into the depth
-    const beat = (t + .35) % 1.7 / 1.05, hot = z => beat < 1 ? exp(-(((z - far * beat) / 260) ** 2)) * (1 - beat * .5) : 0
-    at(bx * .3, by * .3, () => glow(620, .5 * cl(t * 3)))
-    for (let k = N - 1; k >= 0; k--) { const A = ring[k], B = ring[k + 1], even = (first + k) % 2 === 0
-        for (let i = 0; i < M; i++) { const h = (i + 1) % M, T = even ? [[A[i], A[h], B[i]], [B[i], B[h], A[h]]] : [[A[i], A[h], B[h]], [B[i], B[h], A[i]]], s = ((first + k) % 512) * 53 + i
-            T.forEach((q, j) => { const z = (q[0][2] + q[1][2] + q[2][2]) / 3, o = lit(z), f = rnd(s + j * 401); if (o < .02) return; const b = hot(z)
-                if (q.every(v => abs(v[0]) > 900) && q.every(v => v[0] > 0) || q.every(v => v[0] < -820) || q.every(v => v[1] > 520) || q.every(v => v[1] < -520)) return
-                // filling is what costs time: one coat per face, and none on faces too dark to see
-                const own = o * (f > .9 ? .3 + .4 * deep(z) : (.05 + .5 * deep(z)) * (.35 + .65 * f)), lamp = o * b * (.25 + .6 * f) * cl(z / 1100)
-                if (lamp > own * .7) fill(q, own * .5 + lamp, f > .6 ? '#bff1ff' : C); else if (own > .05) fill(q, own + lamp * .6, f > .9 ? C : j ? '#0c6480' : '#1a93b5')
-            })
-            // every edge once: along the ring, and from this ring to the next
-            const o = lit(A[i][2]), z = A[i][2], g = haze(z); if (o < .02) continue
-            const near = even ? B[(i + M - 1) % M] : B[h]
-            path([near, A[i], A[h]], true); c.moveTo(A[i][0], A[i][1]); c.lineTo(B[i][0], B[i][1])
-            c.globalAlpha = cl(o * (.3 + .7 * g)); c.lineWidth = .5 + 3.4 * g; c.strokeStyle = rnd(s) > .65 ? W : '#7fd4ea'; c.stroke() }
-        for (const v of A) { const o = lit(v[2]), e = .6 + 2300 / v[2]; if (o > .03) box(v[0] - e, v[1] - e, 2 * e, 2 * e, o * (.3 + haze(v[2]))) } }
-    // hosts on the wall: brackets snap on, the name decodes, and they rush past
-    for (let i = 0; i < 4; i++) { const life = 2.2, u = t / life + i / 4 + .3, k = floor(u), v = u % 1, a = floor((k - i / 4 - .3) * life * 260 / D) + 11 + i, z = a * D - go + 150; if (z < 420 || z > 1750) continue
-        const g = TAU * ((i * .25 + .12) + (rnd(k * 9 + i) - .5) * .1) + roll, q = z / far, x = (560 * 1.25 * sin(g) + bx * q * q * 2) * F / z, y = (-560 * .9 * cos(g) + by * q * q * 2) * F / z, m = F / z, on = out(seg(z, 1750, 1500)), o = on * cl((z - 420) / 160), e = mix(150, 62, on) * m
-        for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) line([[x + sx * e, y + sy * e * .5], [x + sx * e, y + sy * e], [x + sx * e * .5, y + sy * e]], 1.5 + 5 * m, o, W)
-        box(x - 12 * m, y - 12 * m, 24 * m, 24 * m, o, C)
-        // the name sits on the side away from the middle
-        const s = ['KWIN', 'PLASMA', 'DBUS', 'WAYLAND', 'SESSION', 'TRAY'][(k * 4 + i) % 6], px = 60 * m, w = s.length * px * .62 + px * .7, ty = y + (y < 0 ? -1 : 1) * (e + px)
-        box(x - w / 2, ty - px * .7, w * out(seg(z, 1600, 1350)), px * 1.4, o, W); if (z < 1450) text(dec(s, seg(z, 1450, 1100), t), x - w / 2 + px * .35, ty + px * .04, px, o, K) }
-    // data packets running along the walls, towards the viewer, with a tail that stretches as they get close
-    for (let i = 0; i < 22; i++) { const u = (t * (.45 + .35 * rnd(i)) + rnd(i + 50)) % 1, z = mix(far * .75, 160, u), g = TAU * rnd(i + 9 + 13 * floor(t * (.45 + .35 * rnd(i)) + rnd(i + 50))) + roll, at3 = z => { const q = z / far; return [(520 * sin(g) + bx * q * q * 2) * F / z, (-400 * cos(g) + by * q * q * 2) * F / z] }
-        const o = cl(lit(z) * 1.5); line([at3(z), at3(z + 230)], 1 + 1500 / z, o * .55, C); const v = at3(z), e = 1.5 + 1900 / z; box(v[0] - e, v[1] - e, 2 * e, 2 * e, o, i % 3 ? C : W) }
-    // dust close to the eye streaks past
-    for (let i = 0; i < 26; i++) { const u = (t * (.7 + .5 * rnd(i + 200)) + rnd(i + 300)) % 1, z = mix(1500, 90, u), g = TAU * rnd(i + 400 + floor(t * (.7 + .5 * rnd(i + 200)) + rnd(i + 300))), d = 130 + 260 * rnd(i + 500), at4 = z => [d * sin(g) * F / z, -d * cos(g) * F / z]; line([at4(z), at4(z + 60)], .6 + 260 / z, .5 * cl(u * 3) * cl((1 - u) * 6), W) }
-    const z = out(t / .5); c.globalAlpha = .92; c.fillStyle = K; c.beginPath(); c.arc(0, 0, 112 * z, 0, TAU, false); c.fill(); at(0, 0, () => emblem('dial', 200, t + .2, .8, 2.4), z)
-    box(-90, 150, 180, 40, .8 * seg(t, .3, .5), K); text(dec(STEP[n], p > .95 ? 1 : seg(t % 1.2, 0, .5), t), 0, 170, 26, seg(t, .3, .5), W, 'center')
+// These three are pictures: the wallpaper in layers (see SplashView.qml), with moving light drawn on top. Same 1920 x 1080 sheet as the wallpaper,
+// so at the end of a full play the picture is the wallpaper, and the desktop takes over without a cut.
+{ id: 'network', name: '入侵網路', art: { first: true, rest: 3.6 }, length: 5.4, draw(t, p, n) {
+    // Breaking in: bars tear the dark open along the cable, the cable is tapped, and from there the signal takes over the mesh node by
+    // node. Then one beat: a pulse comes down the cable, and the same wave runs through everything that was taken.
+    const N = Scenes.network.nodes, M = mesh(), [A, Z] = Scenes.network.cable, on = (u, d = 0) => [A[0] + (Z[0] - A[0]) * u, A[1] + (Z[1] - A[1]) * u + d], T0 = 1.08, V = 1150
+    const keep = 1 - join(t), done = seg(p, .9, .985), rest = 1 - seg(p, .94, 1), tapAt = (385 - A[0]) / (Z[0] - A[0]), tap = on(tapAt), tilt = Math.atan2(Z[1] - A[1], Z[0] - A[0])
+    // the bars step across and step away again; what is left of them is the cable
+    if (t < .95) at(tap[0], tap[1], () => { const step = v => floor(v / 90) * 90; let y = -330; for (let i = 0; y < 330; i++) { const h = 12 + 46 * rnd(i + 3) ** 2, a = .02 + .16 * rnd(i), far = abs(y + h / 2) / 330, x1 = step(2500 * out((t - a) / .24)), x0 = step(2500 * io((t - a - .2 - .18 * (1 - far)) / .34)); if (rnd(i + 20) > far * .75) box(-700 + x0, y, x1 - x0, h - 3, 1, i % 5 === 2 ? C : W); y += h } }, 1, tilt)
+    const go = seg(t, .3, .7); for (const [d, w, o] of [[0, 15, .8], [-13, 2.5, .8], [15, 1.6, .6], [24, 1, .4]]) if (go > 0) line([on(0, d), on(io(go), d)], w, o * keep, C)
+    // the tap: brackets close on the cable and a first line leaves it
+    const hit = seg(t, .72, .98), r = mix(110, 24, out(hit)); if (hit > 0) at(tap[0], tap[1], () => { const o = arrive(hit * 1.4) * rest; for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) line([[i * r, j * r * .5], [i * r, j * r], [i * r * .5, j * r]], 3.5, o); box(-7, -7, 14, 14, o * (hit < 1 ? floor(t * 16) % 2 : 1)); text(dec('UPLINK 0x2F', seg(t, .8, 1.05), t), 36, 14, 15, o) }, 1, 0)
+    trace([tap, N.m], seg(t, .98, T0), 3, rest, C)
+    // the spread: constant speed, a white head on every line, a node answers when it is reached
+    const front = (t - T0) * V, B = 1.2, b = t - 2.95, wave = b > 0 ? (b - floor(b / B) * B) * 1900 : -1
+    M.edges.forEach(([a, z, d, len, w, o]) => { const g = cl((front - d) / len); if (g <= 0) return; const P0 = N[a], P1 = N[z], q = u => [mix(P0[0], P1[0], u), mix(P0[1], P1[1], u)]
+        line([P0, q(g)], w * 1.15, o * keep, C); if (g < 1) { line([q(max(0, g - 90 / len)), q(g)], w + 2, 1); box(q(g)[0] - 5, q(g)[1] - 5, 10, 10) }
+        if (wave > d && wave < d + len + 170) line([q(cl((wave - 170 - d) / len)), q(cl((wave - d) / len))], w + 2, .95 * rest)
+        if (done > 0) line([P0, P1], w + 2, (1 - done) * .9) })
+    const gone = p > .87
+    Object.keys(N).forEach((k, i) => { const [x, y] = N[k], age = t - T0 - M.dist[k] / V, again = (wave - M.dist[k]) / 1900; if (age < 0) return
+        const e = 5 + 3 * (1 - cl(age / .3)); box(x - e, y - e, 2 * e, 2 * e, rest); for (const u of [age / .5, wave < 0 || again < 0 ? 1 : again / .4]) if (u < 1) at(x, y, () => arc(6 + 44 * out(u), 0, TAU, 2.5, (1 - u) * rest, C))
+        const name = NODES[k]; if (gone && floor(t * 24 + i) % 2 || p > .9) return; if (arrive(age / .32) < .3) return
+        if (name) { const w = age < .1 ? '' : dec(name, seg(age, .1, .3), t); tag(x, y - 5, w, name.length, 23, name === 'PLASMA') } else if (k !== 'h' && k !== 'l') { box(x + 14, y - 4, 7, 7, .8); text((100 + 800 * rnd(i + 2)).toFixed(2), x + 27, y, 13, .7 * rest) } })
+    // each beat arrives through the cable
+    if (b > -.35) { const u = (b - floor(b / B) * B - (B - .35)) / .35; if (u > 0 || b < 0) { const v = tapAt * (b < 0 ? 1 + b / .35 : u); line([on(max(0, v - .09)), on(v)], 15, rest); } }
+    if (done > 0 && done < 1) line([on(0), on(1)], 15 * (1 - done), 1 - done)
+    // how far the login is, under the title
+    const z = seg(t, 2.35, 2.6) * rest, q = min(1, p / .9); box(613, 662, 694, 1.5, .25 * z); box(613, 661, 694 * q, 3, z, C); text(('00' + floor(100 * q)).slice(-3), 1307, 678, 14, z, W, 'right')
 } },
-{ id: 'target', name: '目標檔案', draw(t, p, n) {
-    // hunts over the screen, snaps on, scans the crystal, then lets you in
-    const stops = [[-430, -170], [390, 130], [-210, 190], [0, 0]], i0 = min(3, floor(t / .24)), from = stops[max(0, i0 - 1)], to = stops[i0], h = i0 ? out((t - i0 * .24) / .13) : 1
-    const X = mix(from[0], to[0], h), Y = mix(from[1], to[1], h), lock = t - .82, held = lock > 0, z = out(lock / .35), done = p > .86
-    for (let x = -800; x <= 800; x += 80) line([[x, -500], [x, 500]], 1, .09, S); for (let y = -480; y <= 480; y += 80) line([[-800, y], [800, y]], 1, .09, S)
-    for (let x = -760; x < 800; x += 160) for (let y = -400; y < 480; y += 160) { line([[x - 6, y], [x + 6, y]], 1.5, .35, S); line([[x, y - 6], [x, y + 6]], 1.5, .35, S) }
-    // the crosshair spans the whole screen, with a ruler that follows it
-    const gap = held ? 300 : 130; for (const s of [-1, 1]) { line([[X + s * gap, Y], [s * 800, Y]], 1.5, .6, S); line([[X, Y + s * gap], [X, s * 500]], 1.5, .6, S) }
-    for (let i = -20; i <= 20; i++) { const l = i % 5 ? 8 : 18; line([[X + i * 40, -448], [X + i * 40, -448 + l]], 1.5, .55, S); line([[-770, Y + i * 40], [-770 + l, Y + i * 40]], 1.5, .55, S) }
-    text('X' + ('000' + floor(X + 800)).slice(-4) + ' Y' + ('000' + floor(Y + 500)).slice(-4), X + 18, -412, 20, .8, C)
-    // brackets: wide while hunting, tight once locked
-    const e = held ? mix(330, 262, z) + 4 * sin(t * 2.4) : 170 + 14 * sin(t * 40), blink = held || floor(t * 24) % 3
-    if (blink) for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) line([[X + x * e, Y + y * (e - 70)], [X + x * e, Y + y * e], [X + x * (e - 70), Y + y * e]], 9, 1, held ? C : W)
-    if (!held) { box(X - 9, Y - 9, 18, 18, 1, C); text(dec('SEARCHING', .3, t), X - 160, Y + 208, 26, 1, W); return }
-    for (const d of [0, .1]) { const u = cl((lock - d) / .5); if (u < 1) line(poly(4, mix(370, 900, out(u)), PI / 4), 6 * (1 - u) + 1, 1 - u, d ? C : W, false) }
-    // a ring of ticks, and the crystal: wire above the scan line, solid below it
-    for (let i = 0; i < 72; i++) { const a = i * TAU / 72 + t * .25, big = i % 6 === 0; line([P(212, a), P(big ? 236 : 224, a)], big ? 4 : 2, z * (i / 72 < p ? 1 : .35), i / 72 < p ? C : S) }
-    arc(200, -t * .8, -t * .8 + 1.9, 5, z); arc(200, -t * .8 + PI, -t * .8 + PI + 1.9, 5, z)
-    const scan = done ? -190 : 185 * cos(lock * 2.6), g = 150 * z; glow(230, .3 + .3 * p)
-    crystal(g, t * .9, .45 + .2 * sin(t * .7), 0, .9)
-    c.save(); c.beginPath(); c.rect(-210, scan, 420, 400); c.clip(); crystal(g, t * .9, .45 + .2 * sin(t * .7), 1, 0); c.restore()
-    if (!done) { box(-205, scan - 2, 410, 4, 1, W); box(-205, scan, 410, 26, .16, C) }
-    // files: a white flash wipes in, then the text settles
-    ;[[-1, -215], [1, -215], [-1, 75], [1, 75]].forEach(([s, y], i) => { const k = out(seg(lock, .1 + i * .16, .4 + i * .16)); if (!k) return
-        const w = 320, x = s < 0 ? -700 : 380, ok = i === 3 ? done : n > i + 3 || p > .3 + i * .25, name = [...NAME, 'MATCH'][i], body = i === 3 ? floor(100 * min(1, p * 1.02)) + '%' : STEP[i + 3]
-        line([[s * 270, y > 0 ? 150 : -150], [s * 325, y], [s < 0 ? x + w : x, y]], 2, k, W); box(s < 0 ? x + w - 5 : x - 5, y - 5, 10, 10, k, C)
-        box(x, y - 74, 190 * k, 32, 1, C); text(dec(name, k * 1.1, t), x + 14, y - 57, 22, k, K)
-        box(x, y - 42, w * k, 84, 1, W); if (k > .5) text(dec(body, seg(k, .5, 1) * 1.1, t), x + 16, y + 1, 42, 1, K, 'left', false)
-        box(x + w - 58, y - 14, 28, 28, k * (ok ? 1 : .3 + .3 * sin(t * 12)), ok ? C : S)
-        for (let b = 0; b < 20; b++) { const v = rnd(b + i * 31 + floor(t * 8 + rnd(b)) * 3); box(x + b * 16, y + 54, 11, 5 + 24 * v * k, .75, ok ? C : S) } })
-    if (done) { const k = out((p - .86) / .05), on = floor(t * 12) % 4 || p > .97; box(-400 * k, 310, 800 * k, 78, 1, on ? C : W); if (k > .6) text(dec('PLASMA  ACCESS GRANTED', seg(p, .87, .93), t), 0, 351, 44, 1, K, 'center', false) }
+{ id: 'target', name: '目標檔案', art: { first: true, scan: true, rest: 1.7 }, length: 5.8, draw(t, p, n) {
+    // Finding someone: the scan makes the city readable, the sight tries one building after the other, and only after the lock does the
+    // file open, one line of proof after the other. Then one beat: the target calls, the city answers.
+    const { routes, tags, target } = Scenes.target, tiles = scene('target').tiles, scan = sweep(t), F = .58, lock = seg(p, F, F + .035), done = seg(p, .9, .985), rest = 1 - seg(p, .94, 1)
+    const hunt = seg(t, 1.45, 1.75) * (1 - seg(p, F + .06, F + .16)); box(0, 0, 1920, 1080, hunt * (.3 + .3 * lock), K)
+    if (scan > 0 && scan < 1920) { for (let i = 0; i < 14; i++) box(scan - i * 10 - 10, 0, 10, 1080, .2 * (1 - i / 14), C); box(scan - 2, 0, 4, 1080) }
+    tiles.forEach(v => { if (!PANEL(v) || v[6]) return; const u = (t - v[5] + .12) / .3; if (u > 0 && u < 2.2) frame(v[0] + 1, v[1] + 1, v[2] - 2, v[3] - 2, io(u), 1 - seg(u, 1.5, 2.2)) })
+    // the sight. It overshoots a little and swings back; the cross leads, the ring follows
+    const stops = [[960, 540], ...['BALOO', 'PLASMASHELL', 'DBUS BROKER', 'SYSTEMD', 'KWIN'].map(s => tags.find(g => g[2] === s)), target], k = min(5.999, seg(p, .2, F) * 6), i = floor(k), f = k - i
+    const swing = x => x <= 0 ? 0 : 1 - exp(-6.5 * x) * cos(7.5 * x), move = x => { const e = p >= F ? 1 : swing(x); return [mix(stops[i][0], stops[i + 1][0], e), mix(stops[i][1], stops[i + 1][1], e)] }
+    const [x, y] = p < .2 ? stops[0] : move(f * 1.5), [X, Y] = p < .2 ? stops[0] : move(f * 1.5 - .16), open = seg(t, 0, .5), o = 1 - seg(p, F + .05, F + .1)
+    if (o > 0) { const e = io(open); line([[x - 1920 * e, y], [x + 1920 * e, y]], 1.5, .55 * o); line([[x, y - 1080 * e], [x, y + 1080 * e]], 1.5, .55 * o); box(x - 4, y - 4, 8, 8, o, C)
+        const s = seg(t, .35, .75); if (s > 0) at(X, Y, () => { const z = (.2 + .8 * swing(s * 1.2)) * mix(1, .72, out(lock)), found = p >= F, flash = 1 - seg(p, F, F + .05); c.scale(z, z)
+            for (let j = 0; j < 72; j++) { const a = j * TAU / 72 + t * .25; line([P(138, a), P(j % 6 ? 150 : 158, a)], j % 6 ? 2.5 : 4, o * (found ? 1 : .85), C) } arc(134, 0, TAU, 2, o, C); arc(60, 0, TAU, 2.5, o, C); if (found) arc(146, 0, TAU, 26, flash)
+            for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) line([[a * 38, b * 22], [a * 38, b * 38], [a * 22, b * 38]], 3.5, o); if (!found && t % .28 < .14) box(-13, -13, 26, 26, o * .9) })
+        if (p >= .2) { const ok = p >= F, say = ok ? 'MATCH' : f > .55 ? 'NO MATCH' : 'COMPARING', m = ok ? 98.6 : [12, 31, 8, 44, 67, 98][i] * cl(f * 2.2); const side = X > 1100, left = X + (side ? 170 : 118), top = side ? Y + 10 : Y - 128; box(left, top, 158, 44, .9 * o, ok ? C : K); text(say, left + 10, top + 14, 16, o, ok ? K : W); text(m.toFixed(1) + '%', left + 10, top + 32, 14, o, ok ? K : C) } }
+    // locked: the line to the file, then the beat
+    if (p > F + .03) trace([[976, 671], [1230, 671], [1258, 612], [1338, 612]], seg(p, F + .03, F + .08), 3, rest, C)
+    const B = 1.15, b = t - 4.05, u = p > .66 && b > 0 ? b - floor(b / B) * B : -1, R = 1500 * u
+    if (u >= 0) { at(target[0], target[1], () => { c.scale(1, .62); if (u < .6) arc(110 + 700 * out(u / .6), 0, TAU, 4, .8 * (1 - u / .6) * rest, C) })
+        tiles.forEach(v => { if (v[4] !== 'flick' || v[2] > 240) return; const w = (R - Math.hypot(v[0] - target[0], (v[1] - target[1]) / .62)) / 450; if (w > 0 && w < 1) box(v[0], v[1] - 7, v[2] * out(w * 2), 3, (1 - seg(w, .5, 1)) * rest, C) })
+        routes.forEach(q => { for (let m = 6; m >= 0; m--) { const d = R - m * 13; if (d < 0) continue; const v = along(q, d); if (v) box(v[0] - 4, v[1] - 4, 8, 8, (1 - m / 7) * rest, m ? C : W) } }) }
+    if (done > 0 && done < 1) { at(target[0], target[1], () => { c.scale(1, .62); arc(1500 * out(done), 0, TAU, 7 * (1 - done) + 1, 1 - done) }); tiles.forEach(v => { if (PANEL(v)) frame(v[0] + 1, v[1] + 1, v[2] - 2, v[3] - 2, 1, 1 - done, C) }) }
+    const z = seg(t, .5, .8) * rest, q = min(1, p / .9); box(750, 1012, 420, 1.5, .3 * z); box(750, 1011, 420 * q, 3, z, C); text(('00' + floor(100 * q)).slice(-3), 1170, 1000, 14, z, W, 'right')
 } },
-{ id: 'boot', name: '開機序列', draw(t, p, n) {
-    const f = t * 7, k0 = floor(f), ease = out((f - k0) * 1.8), bad = t % 1.25 < .2 ? 1 - (t % 1.25) / .2 : 0
-    for (let y = -480; y < 500; y += 32) for (let x = -784; x < 800; x += 64) box(x, y, 3, 3, .16, S)
-    // full-width slabs shoot in and shrink to their place as the equaliser
-    for (let i = 0; i < 16; i++) { const inn = out(seg(t, i * .018, .34 + i * .018)), v = mix(rnd(i * 13 + k0 * 7), rnd(i * 13 + (k0 + 1) * 7), ease), env = .35 + .65 * sin(PI * (i + .5) / 16), w = mix(1700, 70 + 480 * v * env, inn), x = mix(-800, 130, inn), y = -400 + i * 28, col = i % 5 === 2 ? C : W
-        box(x, y, w, 20, 1, col); if (inn === 1) { box(x + w + 10, y, 20, 20, .9 * (v > .4), S); const u = (t * 1.6 + rnd(i)) % 1; box(x + w + 40 + 190 * u, y + 5, 10, 10, (1 - u) * (rnd(i + floor(t * 1.6 + rnd(i))) > .5), C) } }
-    const z = seg(t, .2, .45); if (!z) return
-    // the log
-    const L = ['mount /home', 'load kernel modules', 'start user session', 'open message bus', 'init compositor', 'set up outputs', 'load theme', 'read panel layout', 'start plasmashell', 'connect tray', 'draw desktop']
-    const m = min(L.length, floor(t * 6) + 1), top = max(0, m - 7); for (let i = top; i < m; i++) { const y = -386 + (i - top) * 38, now = i === m - 1; text(dec(L[i], now && m < L.length ? (t * 6) % 1 : 1, t), -690, y, 25, now ? 1 : .6, W); if (now) box(-690 + L[i].length * 15.1 + 10, y - 13, 14, 26, floor(t * 6) % 2, C); else { box(-262, y - 15, 52, 30, 1, C); text('OK', -236, y + 1, 22, 1, K, 'center') } }
-    // the step, torn apart now and then
-    at(-600, 0, () => emblem('diamond', 210, t + .2, .8, 2.4), out(z)); glitch(dec(STEP[n], p > .95 ? 1 : seg(t % 1.25, 0, .3), t), -478, -14, 112, bad, t); text('STEP ' + n + ' / 6', -472, 62, 28, 1, C)
-    // memory fills up cell by cell
-    for (let i = 0; i < 135; i++) { const x = -690 + i % 27 * 24, y = 118 + floor(i / 27) * 24, on = rnd(i * 3 + 1) < p * 1.08, fresh = abs(rnd(i * 3 + 1) - p * 1.08) < .035; box(x, y, 19, 19, on ? 1 : .16, fresh ? C : on ? rnd(i) > .8 ? S : W : S) }
-    // the oscilloscope
-    line([[130, 178], [690, 178]], 1.5, .4, S); for (let i = 0; i <= 14; i++) line([[130 + i * 40, 172], [130 + i * 40, 184]], 1.5, .5, S)
-    const wave = q => { const o = []; for (let i = 0; i <= 80; i++) { const u = i / 80; o.push([130 + 560 * u, 178 + 56 * sin(PI * u) * (sin(u * 21 - t * 9 + q) * .55 + sin(u * 47 + t * 13) * .3 + (rnd(i + floor(t * 20) * 5) - .5) * (.25 + bad))]) } return o }
-    line(wave(.9), 2, .7, C); line(wave(0), 4, 1, W)
-    // progress
-    box(-690, 280, 1130, 78, .14, S); for (let i = 0; i < 38; i++) if (i / 38 < p) box(-690 + i * 29.8, 280, 25, 78, 1, i / 38 > p - .06 ? C : W); box(-690, 370, 1130 * out(z), 4, 1, C)
-    glitch(('00' + floor(100 * min(1, p * 1.01))).slice(-3) + '%', 470, 322, 96, bad * .4, t + 5)
+{ id: 'boot', name: '開機序列', art: {}, draw(t, p, n) {
+    // One thing leads to the next, from the middle outwards: a point, the ring, the mark, the lines to the sides, the panels, the title.
+    // Once everything stands, a single beat drives all of it: the core beats, the wave reaches the panels, the arcs move on one step.
+    const x = 960, y = 392, R = 232, tiles = scene('boot').tiles, q = min(1, p / .9), done = seg(p, .9, .985), rest = 1 - seg(p, .95, 1)   // rest: what is not on the wallpaper goes before the end
+    at(x, y, () => {
+        // the point opens into the core
+        if (t < 1.25) { const o = 1 - seg(t, 1.05, 1.25), k = out(seg(t, 0, .3)); box(-5 * k, -5 * k, 10 * k, 10 * k, o, C); arc(33, 0, TAU * io(seg(t, .12, .5)), 3, o, C)
+            // the ring closes from the top down both sides, then hexagon and triangle run round it
+            const g = io(seg(t, .25, .7)) * PI; if (g > 0) { arc(R, -g, g, 9, o); if (g < PI) for (const s of [-g, g]) { const e = P(R, s); box(e[0] - 7, e[1] - 7, 14, 14, 1, C) } }
+            const hex = poly(6, R * .72); trace([...hex, hex[0]], io(seg(t, .5, .95)), 9, o); trace([hex[0], hex[2], hex[4], hex[0]], io(seg(t, .68, 1.08)), 9, o) }
+        // the dial: a faint scale sweeps in, then fills with the login
+        for (let i = 0; i < 90; i++) { const b = i * TAU / 90; if (i / 90 > out(seg(t, .6, 1.1))) break; const on = i / 90 < q; line([P(291, b), P(on ? i % 5 ? 299 : 304 : 295, b)], on ? 3 : 1.5, (on ? 1 : .3) * rest, on && i / 90 > q - .035 ? W : on ? C : W) }
+    })
+    // lines carry the signal from the ring to the sides
+    for (const s of [-1, 1]) for (const [dy, from] of [[-189, 233], [78, 290]]) { const k = io(seg(t, .7, 1)), a = [x + s * from, y + dy + (dy < 0 ? 12 : -12)], b = [x + s * 405, y + dy], e = [x + s * 466, y + dy]; if (t < 1.4) trace([a, b, e], k, 2.5, 1 - seg(t, 1.2, 1.4), C) }
+    // panels: the frame first, SplashView fills it in
+    tiles.forEach(v => { if (!PANEL(v)) return; const u = (t - v[5] + .12) / .3; if (u <= 0 || u > 2.2) return; const o = 1 - seg(u, 1.5, 2.2); if (v[2] > 200) frame(v[0] + 6, v[1] + 6, v[2] - 12, v[3] - 12, io(u), o); else trace([[v[0] + 6, v[1] + 20], [v[0] + v[2] - 6, v[1] + 20]], io(u), 2, o) })
+    // the beat
+    const B = 1.15, b = t - 2.2, k = floor(b / B), u = b - k * B, pulse = (u, r0, r1, o) => { if (u > 0 && u < 1) at(x, y, () => arc(mix(r0, r1, out(u)), 0, TAU, 3, o * (1 - u), C)) }
+    if (b > 0) {
+        pulse(u / .7, 36, 226, .9 * rest)
+        const a = (k + io(u / .45)) * PI / 6; at(x, y, () => { const o = seg(b, 0, .3) * rest; arc(246, a, a + .9, 5, o, C); arc(246, a + PI, a + PI + .9, 5, o) })
+        // the panels answer when the wave gets to them
+        tiles.forEach(v => { if (!PANEL(v)) return; const far = Math.hypot(v[0] + v[2] / 2 - x, v[1] + v[3] / 2 - y), w = (u - far / 2400) / .4; if (w <= 0 || w >= 1) return; const m = v[2] > 200 ? 6 : 6, hx = v[0] + m, hw = v[2] - 2 * m, hy = v[1] + (v[2] > 200 ? 28 : 21); box(hx + hw * max(0, 1.6 * w - .6), hy, hw * (min(1, 1.6 * w) - max(0, 1.6 * w - .6)), 3, rest, C) })
+    }
+    // login complete: one wave through the whole picture lights every frame it passes
+    if (done > 0 && done < 1) { const r = 1150 * out(done); at(x, y, () => { arc(r, 0, TAU, 5 * (1 - done) + 1, 1 - done, W); arc(R, 0, TAU, 12, 1 - done, C) }); tiles.forEach(v => { if (!PANEL(v) || v[2] < 200) return; const far = Math.hypot(v[0] + v[2] / 2 - x, v[1] + v[3] / 2 - y); if (r > far) frame(v[0] + 6, v[1] + 6, v[2] - 12, v[3] - 12, 1, 1 - done, C) }) }
+    // the bar fills block by block
+    const [bx, by, bw, bh] = Scenes.boot.bar, o = seg(t, 1, 1.2); if (p < .9) { box(bx, by - 14, bw * out(seg(t, 1, 1.4)), 1.2, .4); [[0, 260, C], [264, 180, C], [448, 90, W], [542, 42, W], [588, 18, C]].forEach(([a, w, col]) => { box(bx + a, by, w, bh, .15 * o); box(bx + a, by, min(w, max(0, q * 606 - a)), bh, o, col) }); text(('00' + floor(100 * q)).slice(-3) + '%', bx + bw, by + 9, 18, o, W, 'right') }
 } },
-{ id: 'reactor', name: '反應爐', draw(t, p, n) {
-    // gyroscope rings tumble around a crystal core, swallow energy, and line up as the login completes
-    const z = out(t / .7), b = .5 + .5 * sin(t * 4.2), v = t * (1 + p) + t * t * .12, free = 1 - io((p - .1) / .82), full = cl((p - .9) * 10)
-    glow(760, (.14 + .4 * p + .1 * b) * z)
-    for (let i = 0; i < 24; i++) { const a = i * TAU / 24 + t * .05; line([P(520, a), P(980, a)], 2, .16 * z * (.4 + .6 * rnd(i + floor(t * 6))), C) }
-    // energy spirals in along a tilted disc
-    const lean = 1.05 + .12 * sin(t * .6), place = (i, u) => { const q = 1 - u, a = rnd(i) * TAU + u * u * 5 + t * .2; return cam(turn([(80 + 820 * q) * sin(a), (rnd(i + 60) - .5) * 300 * q, (80 + 820 * q) * cos(a)], .3, -lean * (.35 + .65 * free) - .25)) }
-    const dust = back => { for (let i = 0; i < 64; i++) { const u = (t * (.35 + .3 * rnd(i + 90)) + rnd(i + 30)) % 1, q = place(i, u); if (q[2] > 0 !== back) continue; line([q, place(i, max(0, u - .035))], back ? 2 : 3.5, cl(u * 4) * (back ? .4 : .9) * z, i % 4 ? C : W) } }
-    // each ring is split at the core: the far half is thin and dim, the near half is bright
-    const R = [185, 250, 318, 390], ring = (i, back) => { const a = v * (1.1 - i * .2) * (i % 2 ? -1 : 1), ty = free * (1.1 * sin(v * .55 + i * 1.7)), tx = free * (1.15 * cos(v * .47 + i * 2.1)), grow = out(seg(t, i * .08, .5 + i * .08)), M = 60
-        const pt = (j, d) => cam(turn([(R[i] + d) * grow * sin(j * TAU / M + a), -(R[i] + d) * grow * cos(j * TAU / M + a), 0], ty, tx))
-        for (const [d, w] of [[0, [15, 7, 11, 6][i]], [16, 2]]) { c.beginPath(); for (let j = 0; j < M; j++) { if (d === 0 && (j % [20, 30, 12, 60][i]) >= [16, 22, 9, 48][i]) continue; const q = pt(j, d), e = pt(j + 1.05, d); if ((q[2] + e[2] > .01) !== back) continue; c.moveTo(q[0], q[1]); c.lineTo(e[0], e[1]) }
-            c.globalAlpha = cl(grow * (back ? .35 : 1) * (d ? .6 : 1)); c.lineWidth = w * (back ? .6 : 1); c.strokeStyle = i === 1 || d ? C : W; c.stroke() } }
-    dust(true); for (let i = 3; i >= 0; i--) ring(i, true)
-    // sparks jump from the core to the inner ring
-    for (let i = 0; i < 4; i++) { const k = floor(t * 14) * 5 + i; if (rnd(k) < .45) continue; const a = rnd(k + 3) * TAU, q = []; for (let j = 0; j <= 6; j++) q.push(P(mix(90, 180, j / 6), a + (rnd(k * 7 + j) - .5) * .32)); line(q, 3, z * .9, i % 2 ? W : C) }
-    glow(210, (.5 + .4 * b) * z); crystal((92 + 10 * b + 14 * full) * z, v * .9, v * .6, 1, .85)
-    for (let i = 0; i < 4; i++) ring(i, false); dust(false)
-    // the gauge around it all
-    for (let i = 0; i < 90; i++) { const a = i * TAU / 90, on = i / 90 < p; line([P(440, a), P(on ? 466 : 452, a)], on ? 5 : 3, z * (on ? 1 : .35), on ? i / 90 > p - .03 ? W : C : S) }
-    for (const d of [0, .16]) { const u = (t - .55 - d) % 1.7; if (u > 0 && u < 1) arc(110 + 860 * out(u), 0, TAU, 5, .8 * (1 - u), d ? W : C) }
-    if (full) arc(440, 0, TAU, 4 + 10 * b, full, C)
-    const pc = floor(100 * min(1, p * 1.01)); text('OUTPUT', -740, 330, 26, z, C); text(('00' + pc).slice(-3) + '%', -745, 390, 96, z, W, 'left', false); text(full ? 'ONLINE' : 'CHARGING', 740, 330, 26, z, C, 'right'); text(dec(STEP[n], p > .95 ? 1 : seg(t % 1.2, 0, .4), t), 742, 390, 84, z, W, 'right', false)
+{ id: 'reactor', name: '反應爐', panels: true, length: 5.8, draw(t, p, n) {
+    // A machine being started, with a cause for everything: the rings are lowered into place, the control panels come up and feed the
+    // coils through the conduits, the gauge fills, the clamps lock, the core ignites and then burns steadily.
+    const q = seg(p, .27, .78), fire = seg(p, .8, .87), dip = seg(p, .775, .8) * (1 - seg(p, .8, .805)), lit = fire > 0 ? out(fire * 1.6) : 0, breath = .5 + .5 * sin(t * 3.2)
+    const since = max(0, t - 1.5), spin = since < 3 ? .1 * since * since : .9 + .6 * (since - 3), dim = 1 - .75 * dip
+    grid(out(seg(t, 0, 1)))
+    glow(640, (.06 + .16 * q + (.42 + .08 * breath) * lit) * seg(t, .9, 1.5) * dim)
+    // a ring falls in from in front of the picture: large, thick and faint, then thin and sharp
+    const ring = (i, f) => { const u = seg(t, .12 + i * .13, .42 + i * .13); if (u <= 0) return; const e = out(u), z = 1 + 2.2 * (1 - e) ** 1.5, land = 1 - seg(t, .42 + i * .13, .72 + i * .13); c.save(); c.scale(z, z); f((.12 + .88 * e ** 3) * dim, u < 1 ? 5 * (1 - e) : 0, u === 1 ? land : 0); c.restore() }
+    // 0: outer blocks
+    ring(0, (o, w, l) => { for (let i = 0; i < 48; i++) { if (i % 12 === 0 || i % 12 === 11) continue; const a = i * TAU / 48 + .02; slab(418, 434 + w, a, a + TAU / 48 - .04, o * (.16 + .7 * l + .5 * lit + (i / 48 < q ? .3 : 0)), i / 48 < q || l > .1 ? C : W) } arc(446, 0, TAU, 1.5 + w, .5 * o) })
+    // 1: arcs that turn once the machine runs
+    ring(1, (o, w, l) => { arc(388, 0, TAU, 1.5 + w, (.35 + l) * o); for (const [a, d, v, col] of [[0, .9, 1, C], [2.3, .5, 1, W], [PI, .9, 1, C], [5.4, .5, 1, W]]) arc(388, a + spin * v, a + d + spin * v, 7 + w, o, col) })
+    // 2: scale, turning the other way
+    ring(2, (o, w, l) => { for (let i = 0; i < 72; i++) { const a = i * TAU / 72 - spin * .5; line([P(346, a), P(i % 6 ? 354 : 364, a)], 2 + w * .5, o * (i % 6 ? .4 + l : .95)) } arc(338, 0, TAU, 1.5 + w, .6 * o) })
+    // 3: the gauge. Fine cells fill up; at ignition they swell and melt into one band
+    ring(3, (o, w, l) => { const N = 48, gap = mix(.38, 0, seg(fire, .15, .75)), r0 = mix(296, 268, lit), r1 = mix(308, 322, lit)
+        for (let i = 0; i < N; i++) { const a = i * TAU / N, on = i / N < q; slab(r0, r1 + w, a, a + TAU / N * (1 - gap) + (fire > .75 ? .01 : 0), o * (on ? 1 : .2 + .6 * l), on ? i / N > q - .05 && !fire ? W : C : W) }
+        if (lit) { arc(262, 0, TAU, 3, lit * o); arc(330, 0, TAU, 3, lit * o); arc(295, 0, TAU, 5, .9 * seg(fire, .6, 1) * o) } })
+    // 4: twelve magnet coils around the core; they are switched on in turn
+    ring(4, (o, w, l) => { for (let i = 0; i < 12; i++) { const a = i * TAU / 12 - TAU / 24, k = cl(q * 12.5 - i), A = a + .06, B = a + TAU / 12 - .06; slab(172, 236 + w, A, B, o * .1); slab(172, mix(172, 236, out(k)), A, B, o * (.55 + .45 * lit), C); slab(180, 228, A + .05, B - .05, o * (k >= 1 ? .55 + .45 * max(lit, 1 - seg(q * 12.5 - i, 1, 2.2)) : 0)); c.beginPath(); c.arc(0, 0, 236 + w, A - PI / 2, B - PI / 2, false); c.arc(0, 0, 172, B - PI / 2, A - PI / 2, true); c.closePath(); c.globalAlpha = cl(o * (.55 + l)); c.lineWidth = 2; c.strokeStyle = W; c.stroke() } })
+    // 5: the core housing
+    ring(5, (o, w, l) => { arc(150, 0, TAU, 3 + w, o); arc(142, 0, TAU, 1, .5 * o) })
+    // four clamps slide in and lock, one by one, with the gauge
+    for (let i = 0; i < 4; i++) { const u = seg(t, 1 + i * .06, 1.3 + i * .06), k = out(seg(q, .2 + i * .22, .27 + i * .22)), r = mix(492, 456, k); if (u > 0) at(0, 0, () => { const o = arrive(u) * dim; line([[-46, -r - 22], [-32, -r], [32, -r], [46, -r - 22]], 4, o); fill([[-14, -r - 10], [14, -r - 10], [0, -r + 10 * k]], o * (k ? 1 : .35), k ? C : W); if (k > 0 && k < 1) line([[-60, -r + 6], [60, -r + 6]], 3, 1 - k, W) }, 1, PI / 4 + i * PI / 2) }
+    // conduits: from each panel to the ring; light runs inwards, faster as the charge grows
+    const T = scene('reactor').tiles; T.forEach((v, i) => { const side = i < 3 ? -1 : 1, row = i % 3, py = v[1] + v[3] / 2 - 540, x0 = side * 514, a = [-.62, 0, .62][row], e = P(452, side * (PI / 2 + a)), Q = [[x0, py], [side * 490, py], [e[0], e[1]]], k = io(seg(t, v[5] + .5, v[5] + .8)); if (k <= 0) return
+        trace(Q, k, 2, .6 * dim); if (k < 1) return; box(x0 - 4, py - 4, 8, 8, dim, C); const y0 = py, len = Math.hypot(e[0] - Q[1][0], e[1] - y0) + 24
+        for (let j = 0; j < 2; j++) { const d = ((spin * 3.2 + t * .5 + j / 2 + row * .13) % 1) * len, w = d < 24 ? [x0 - side * d, y0] : [mix(Q[1][0], e[0], (d - 24) / (len - 24)), mix(y0, e[1], (d - 24) / (len - 24))]; box(w[0] - 4, w[1] - 4, 8, 8, dim, j ? W : C) } if (lit) line(Q, 5, lit, C) })
+    // the core: three blades light up in turn, then drown in light
+    const wake = seg(t, 1, 1.6); if (wake > 0) {
+        for (let i = 0; i < 3; i++) { const a = i * TAU / 3 + TAU / 6 + spin * .35, u = (t - 1 - i * .16) / .3, k = cl(q * 3 - i); slab(38, 122, a - PI / 6, a + PI / 6, arrive(u) * (.22 + .5 * k + .28 * lit) * dim, k > 0 || lit ? C : W); if (u > 0) { const e = [P(38, a - PI / 6), P(122, a - PI / 6)], g = [P(122, a + PI / 6), P(38, a + PI / 6)]; line(e, 2.5, dim); line(g, 2.5, dim); arc(122, a - PI / 6, a + PI / 6, 2.5, dim) } }
+        arc(24, 0, TAU, 4, wake * dim); arc(24 * (.3 + .2 * breath), 0, TAU, 10, wake * dim, C)
+        glow(mix(70, 250, lit), (.3 + .4 * q * (.6 + .4 * breath) + .6 * lit) * wake * dim)
+        if (lit) { const r = 58 + 5 * breath; c.beginPath(); c.arc(0, 0, r * lit, 0, TAU, false); c.globalAlpha = 1; c.fillStyle = W; c.fill(); arc(r * lit + 9, 0, TAU, 4, lit, C); for (let i = 0; i < 12; i++) { const a = i * TAU / 12; line([P(r + 22, a), P(mix(r + 22, 160, lit), a)], 4, .8 * lit) } } }
+    // ignition: a flat flare and one shock wave
+    if (fire > 0) { const u = seg(p, .8, .92); box(-960 * out(u), -2 - 5 * (1 - u), 1920 * out(u), 4 + 10 * (1 - u), .9 * (1 - u)); arc(150 + 950 * out(u), 0, TAU, 10 * (1 - u) + 1, 1 - u); if (fire < .25) glow(900, 1 - fire * 4) }
+    // read-outs under the panels
+    const s = seg(t, 1.5, 1.9), f = fire > 0; if (s > 0) { text(dec('OUTPUT', s, t), -856, 316, 20, dim, C); text(('00' + floor(100 * q)).slice(-3), -858, 372, 84, dim * s, W, 'left', false); text('%', -704, 388, 34, dim * s, W, 'left', false)
+        const say = f ? 'ONLINE' : q > .85 ? 'READY' : q > 0 ? 'CHARGING' : 'STANDBY'; text(dec('CORE', s, t), 856, 316, 20, dim, C, 'right'); if (f) { const w = 226 * out(fire * 2); box(856 - w, 338, w, 64, 1, C) }; if (!f || fire > .3) text(say, f ? 838 : 856, 372, 50, dim * s, f ? K : W, 'right', false) }
 } }]
+// ---- when each part of a picture appears. The places come from scenes.js (made by theme/art/compose.py), the choreography is ours
+const STAGE = {
+    network([x, y, w]) { return w > 600 ? ['bar', 2.2, 0] : ['wipe', 2.6, 0] },
+    target([x, y, w, h]) {
+        if (w === 248) return ['flick', 1, .59]; if (h === 76) return ['bar', 1, [.67, .72, .77, .83][(y - 376) / 80]]
+        if (w > 290) return x < 960 && y < 540 ? ['build', 1, .62] : ['build', y < 540 ? 1.6 : x < 960 ? 1.3 : 1.75, 0]
+        return ['flick', passes(x + 20) + .06, 0] },
+    // [x, y, w, h] -> [effect, seconds, progress]
+    boot([x, y, w, h]) { const right = x > 960 ? .05 : 0
+        if (h === 660) return ['flick', 1, 0]; if (h > 140 && w > 800) return ['bar', 1.6, 0]; if (w === 400) return ['wipe', 1.95, 0]
+        if (w === 152) return ['build', 1 + (y > 400 ? .24 : y > 200 ? .12 : 0) + right, 0]
+        if (w === 402) return ['build', 1.18 + (y > 800 ? .36 : y > 600 ? .24 : y > 300 ? .12 : 0) + right, 0]
+        if (y === 910) return ['pop', 1, .9]; if (y === 958) return ['slide', 1.6 + (x - 559) / 116 * .05, 0]
+        return ['wipe', y === 1016 ? 1.9 : w > 900 ? .85 : 1.1, 0] },
+    reactor([x, y]) { return ['build', .95 + (y > 500 ? .5 : y > 300 ? .25 : 0), 0] }
+}
+const DONE = {}
+function scene(id) { if (!STAGE[id]) return Scenes[id]; if (!DONE[id]) DONE[id] = Object.assign({}, Scenes[id], { tiles: Scenes[id].tiles.map(q => [...q.slice(0, 4), ...STAGE[id](q)]) }); return DONE[id] }
 // The ending: v goes 0..1 while the desktop is uncovered. cut() makes holes, rim() draws the edge of the opening.
 const cut = f => { c.save(); c.globalCompositeOperation = 'destination-out'; f(); c.restore() }
 const END = {
     sequence(v) { const r = 1250 * v ** 2.2 + 150 * out(v * 4), q = poly(6, r, v * PI / 3); cut(() => fill(q)); line(q, 8, 1 - v * .5, W, false); line(poly(6, r * 1.12, -v * PI / 3), 3, 1 - v, C, false) },
-    network(v) { const g = 150, h = g * .866; for (let j = -5; j < 6; j++) for (let i = -13; i < 14; i++) { const x = i * g / 2, y = j * h, up = (i + j) % 2 === 0, k = cl(v * 2.3 - Math.hypot(x, y) / 950 - rnd(i * 17 + j) * .25), q = up ? [[x - g / 2, y + h / 2], [x + g / 2, y + h / 2], [x, y - h / 2]] : [[x - g / 2, y - h / 2], [x + g / 2, y - h / 2], [x, y + h / 2]]
-        if (k > .35) cut(() => { path(q); c.globalAlpha = 1; c.fill(); c.lineWidth = 2; c.stroke() }); if (k > 0 && k < .75) fill(q, .85 * (1 - k / .75), rnd(i + j * 9) > .75 ? W : C) } },
-    target(v) { const a = mix(150, 830, io(v)), b = mix(4, 530, io(v)); cut(() => box(-a, -b, 2 * a, 2 * b)); line([[-a, -b], [a, -b], [a, b], [-a, b]], 3, .8, W, false); for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) line([[x * a, y * (b - min(b, 90))], [x * a, y * b], [x * (a - 90), y * b]], 14, 1, C) },
-    boot(v) { for (let i = 0; i < 13; i++) { const y = -500 + i * 77, k = io(v * 1.6 - abs(i - 6) * .09), w = 1640 * k, d = i % 2 ? 1 : -1; if (!k) continue; cut(() => box(d > 0 ? -820 : 820 - w, y - 1, w, 79)); if (k < 1) box(d > 0 ? -820 + w : 820 - w - 90, y, 90, 77, 1, i % 3 ? W : C) } },
     reactor(v) { const r = 1050 * v ** 1.8 + 70 * out(v * 5); cut(() => { c.globalAlpha = 1; c.beginPath(); c.arc(0, 0, r, 0, TAU, false); c.fill() }); arc(r, 0, TAU, 26 * (1 - v) + 4, 1, C); arc(r * 1.14, 0, TAU, 5, 1 - v); arc(r * .86, 0, TAU, 3, .7 * (1 - v)) }
 }
 // seconds a full play takes before its ending
 function length(id) { return find(id).length || 5 }
 function find(id) { return splashes.find(s => s.id === id) || splashes[0] }
+// ---- for SplashView.qml: the layers of a picture, in the wallpaper's coordinates
+// 0..1 of a tile [x, y, w, h, effect, seconds, progress]; while the desktop is uncovered (end) they go out one by one
+const TIME = { wipe: .35, slide: .22, pop: .16, fade: .35, build: .6, bar: .42, flick: .3 }
+function shown(q, t, p, end, i) { if (p < q[6]) return 0; if (end > 0 && end > .1 + .7 * rnd(i * 3 + 1)) return 0; return min(cl((t - q[5]) / TIME[q[4]]), q[6] ? cl((p - q[6]) * 5.5 / TIME[q[4]]) : 1) }
+const blink = (q, k, t) => q[4] === 'flick' ? arrive(k) : q[4] === 'build' ? k < .5 ? .45 : k < .8 ? .7 : arrive((k - .8) / .2) : q[4] === 'fade' ? k : k < 1 && q[4] === 'pop' ? floor(t * 30) % 2 : 1
 // one frame on a w x h canvas: t seconds, p = progress 0..1, step = Plasma's stage, end = 0..1 while the desktop is uncovered
 function draw(ctx, w, h, id, t, p, step, end) {
-    const s = find(id), z = max(w / 1600, h / 1000); c = ctx
+    const s = find(id), z = s.panels ? max(w / 1920, h / 1080) : max(w / 1600, h / 1000); c = ctx
     c.reset(); if (end >= 1) return
+    if (s.art) { const z = max(w / 1920, h / 1080); c.translate(w / 2, h / 2); c.scale(z, z); c.translate(-960, -540); c.lineJoin = 'miter'; if (end > 0) c.globalAlpha = 0; else s.draw(t, p, max(3, min(5, step))); return }
     c.fillStyle = K; c.fillRect(0, 0, w, h); c.translate(w / 2, h / 2); c.scale(z, z); c.lineJoin = 'miter'; s.draw(t, p, max(3, min(5, step))); if (end > 0) END[s.id](end)
 }

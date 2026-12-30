@@ -23,6 +23,21 @@
 - **保險**：桌面 20 秒內沒準備好就直接揭開，25 秒一定結束。在系統設定改選別的啟動畫面時，播放器會自動讓給 `ksplashqml`。
 - 登入後畫面有問題：切到文字終端機（Ctrl+Alt+F3）登入，執行 `custom-panel splash off`。
 
+## 啟動畫面的圖層
+
+- `theme/art/render.sh` 一次產生桌布、`theme/splash/art/` 的圖層和 `theme/splash/scenes.js`（每個元件的位置與出場時間）。後兩者是產生出來的，不要手改。
+- 入侵網路、目標檔案、開機序列和反應爐的出場時間不用 `scenes.js` 裡的，由 `splash.js` 的 `STAGE` 決定。設計依據在 [animation-study.md](animation-study.md)。
+- 底圖和面板是 GPU 圖層，會動的光點、標籤才用 Canvas 畫。
+- 座標是 1920×1080。16:10 的螢幕左右各會切掉約 5%，重要內容要放在 x 100～1820 之間。
+
+## 桌布
+
+- **桌面**：和 `sync` 一樣透過 `evaluateScript` 寫入。
+- **鎖定畫面**：寫 `~/.config/kscreenlockerrc`，和系統設定寫的是同一處。
+- **登入畫面**：登入程式用另一個帳號執行，讀不到家目錄。做法和[系統設定的登入畫面模組](https://invent.kde.org/plasma/plasma-login-manager)相同：呼叫 KDE 的 `org.kde.kcontrol.kcmplasmalogin.save`，由它要求密碼、複製圖檔並寫入 `/etc/plasmalogin.conf`。沒有查到官方的指令可用。
+- 每次更換時，KDE 會刪掉登入畫面的舊圖檔副本，所以還原時要找回原始圖檔。更換前會先在 `/usr/share/wallpapers`、`~/Pictures` 依檔名找好並記下來；找不到就還原成系統預設，並且會說明。
+- 原本的設定記在 `~/.local/state/custom-panel/original-wallpaper.json`。
+
 ## 踩過的坑
 
 ### 啟動畫面的收尾沒有出現

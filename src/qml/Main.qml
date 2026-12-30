@@ -55,6 +55,7 @@ Kirigami.ApplicationWindow {
             onCurrentIndexChanged: if (!backend.busy && !backend.failed) backend.message = ""
             Controls.TabButton { text: "面板"; Accessible.onPressAction: tabs.currentIndex = 0 }
             Controls.TabButton { text: "啟動畫面"; Accessible.onPressAction: tabs.currentIndex = 1 }
+            Controls.TabButton { text: "桌布"; Accessible.onPressAction: tabs.currentIndex = 2 }
         }
         ColumnLayout {
             id: list
@@ -111,6 +112,7 @@ Kirigami.ApplicationWindow {
         onAccepted: backend.apply("off")
     }
 
+    WallpaperPage { anchors.fill: parent; visible: tabs.currentIndex === 2; backend: backend }
     SplashPage { anchors.fill: parent; visible: tabs.currentIndex === 1; shown: visible && win.active && !backend.trying; backend: backend }
     RowLayout {
         anchors.fill: parent; spacing: 0; visible: tabs.currentIndex === 0
@@ -191,7 +193,7 @@ Kirigami.ApplicationWindow {
             Controls.Label {
                 Layout.fillWidth: true; wrapMode: Text.Wrap; maximumLineCount: 3; elide: Text.ElideRight
                 color: backend.failed ? Kirigami.Theme.negativeTextColor : Kirigami.Theme.textColor
-                text: backend.message || (tabs.currentIndex === 1 ? "啟動畫面在登入時出現，套用後下次登入生效。" : win.live ? "調整會直接出現在面板上。" : "這款目前沒有使用，調整會先存起來，套用後生效。")
+                text: backend.message || (tabs.currentIndex === 1 ? "啟動畫面在登入時出現，套用後下次登入生效。" : tabs.currentIndex === 2 ? "先選一張，再決定用在哪裡。原本的桌布會記住，隨時可以換回來。" : win.live ? "調整會直接出現在面板上。" : "這款目前沒有使用，調整會先存起來，套用後生效。")
             }
             Controls.BusyIndicator { running: backend.busy; visible: running; implicitHeight: Kirigami.Units.iconSizes.medium; implicitWidth: implicitHeight }
             Controls.Button { text: "還原原本的面板"; icon.name: "edit-undo"; visible: tabs.currentIndex === 0 && backend.current in win.names; enabled: !backend.busy; onClicked: undo.open() }

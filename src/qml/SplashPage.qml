@@ -13,11 +13,12 @@ ColumnLayout {
     property bool full: false
     readonly property bool using: backend.splash === pick && backend.splashFull === full
     readonly property var about: ({
-        sequence: "細白線圖形快速閃切：亂碼收斂成 Login，游標打出 Plasma，接著是 X 矩陣、故障橫條和疊加的幾何圖形。",
-        network: "穿過網格構成的立體隧道，光波往深處推進，沿途鎖定一個個節點。",
-        target: "鎖定框四處搜尋後鎖住目標，掃描立體晶體、比對檔案，最後放行。",
-        boot: "滿版橫條縮成等化器，開機紀錄、記憶體格、示波器和進度一起推進。",
-        reactor: "立體陀螺環繞著晶體爐心翻轉，吸進能量，充滿時全部對齊。" })
+        sequence: "細白線圖形快速閃切：亂碼收斂成 Login，游標打出 Plasma，接著是 X 矩陣、故障橫條和疊加的圖形，底下的細進度條逐格充滿。",
+        network: "白色橫條劈開黑暗，留下一條光纜。從光纜接入後，訊號一個節點接一個節點佔領整張網，最後連成 PLASMA。",
+        target: "掃描線把線框城市變成實體，準星逐棟比對，找到相符的才鎖定，接著打開檔案，一行行確認身分後放行。",
+        boot: "從中心一點畫出標誌，訊號沿線傳到兩側，面板由上而下逐一組裝；之後全部跟著同一個節拍運轉。",
+        reactor: "圓環逐層就位，控制面板接上管線供電，線圈一格格充能、卡榫鎖定，最後爐心點火並穩定運轉。" })
+    function art(id) { return backend.dataDir() + "/plasma/look-and-feel/local.custompanel.splash." + id + "/contents/splash/art/" }
     function choose(id) { pick = id; timeline.restart() }
     spacing: Kirigami.Units.largeSpacing
 
@@ -35,7 +36,7 @@ ColumnLayout {
             width: Math.min(parent.width, parent.height * 1.6); height: width / 1.6; color: "black"; clip: true
             Image { anchors.fill: parent; fillMode: Image.PreserveAspectCrop; asynchronous: true; sourceSize.width: 1280
                 source: { const v = page.backend.current in ({ network: 1, target: 1, boot: 1 }) ? page.backend.current : "network"; return page.backend.dataDir() + "/wallpapers/WatchDogs-" + v.charAt(0).toUpperCase() + v.slice(1) + ".png" } }
-            SplashView { anchors.fill: parent; kind: page.pick; clock: timeline; Accessible.name: "啟動畫面預覽"; Accessible.role: Accessible.Graphic }
+            SplashView { anchors.fill: parent; kind: page.pick; art: page.art(kind); clock: timeline; Accessible.name: "啟動畫面預覽"; Accessible.role: Accessible.Graphic }
         }
     }
     RowLayout {
@@ -52,7 +53,7 @@ ColumnLayout {
                 Accessible.onPressAction: clicked()
                 onClicked: page.choose(modelData)
                 contentItem: ColumnLayout {
-                    SplashView { Layout.fillWidth: true; Layout.preferredHeight: width / 1.6; kind: card.modelData; clock: small }
+                    SplashView { Layout.fillWidth: true; Layout.preferredHeight: width / 1.6; kind: card.modelData; art: page.art(kind); clock: small }
                     Controls.Label { text: card.text + (page.backend.splash === card.modelData ? "（使用中）" : ""); elide: Text.ElideRight; horizontalAlignment: Text.AlignHCenter; Layout.fillWidth: true; font.bold: card.chosen; color: card.chosen ? Kirigami.Theme.highlightedTextColor : Kirigami.Theme.textColor }
                 }
             }

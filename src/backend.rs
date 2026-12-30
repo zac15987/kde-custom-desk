@@ -26,6 +26,8 @@ pub mod ffi {
         #[qproperty(bool, splash_full)]
         /// a full-screen try is playing; the previews rest meanwhile, or both would stutter
         #[qproperty(bool, trying)]
+        /// where our wallpapers are in use, as the JSON of `custom-panel wallpaper current`
+        #[qproperty(QString, walls)]
         type Backend = super::BackendRust;
 
         #[qinvokable]
@@ -41,6 +43,9 @@ pub mod ffi {
         fn apply(self: Pin<&mut Backend>, theme: &QString);
         #[qinvokable]
         fn use_splash(self: Pin<&mut Backend>, style: &QString, full: bool);
+        /// style: "network", "target", "boot" or "off"; place: "desktop", "lock" or "login"
+        #[qinvokable]
+        fn use_wallpaper(self: Pin<&mut Backend>, style: &QString, place: &QString);
         /// full screen, right now
         #[qinvokable]
         fn try_splash(self: Pin<&mut Backend>, style: &QString, full: bool);
@@ -58,6 +63,7 @@ pub struct BackendRust {
     splash: QString,
     splash_full: bool,
     trying: bool,
+    walls: QString,
     /// the config file could not be read: keep a copy before the first save replaces it
     unreadable: bool,
 }
@@ -105,8 +111,12 @@ impl ffi::Backend {
     fn refresh(self: Pin<&mut Self>) {
         let qt = self.qt_thread();
         std::thread::spawn(move || {
-            let (now, splash) = (custom_panel(&["current"]), custom_panel(&["splash", "current"]));
+            let (now, splash, walls) = (custom_panel(&["current"]), custom_panel(&["splash", "current"]), custom_panel(&["wallpaper", "current"]));
             let _ = qt.queue(move |mut me| {
+                match walls {
+                    Ok(v) => me.as_mut().set_walls(QString::from(&v)),
+                    Err(e) => me.as_mut().say(&e, true),
+                }
                 match splash {
                     Ok(v) => me.as_mut().show_splash(&v),
                     Err(e) => me.as_mut().say(&e, true),
@@ -179,6 +189,26 @@ impl ffi::Backend {
             let _ = qt.queue(move |mut me| {
                 if let Ok(v) = now {
                     me.as_mut().show_splash(&v);
+                }
+                me.as_mut().set_busy(false);
+                match done {
+                    Ok(text) => me.say(&text, false),
+                    Err(e) => me.say(&e, true),
+                }
+            });
+        });
+    }
+
+    fn use_wallpaper(mut self: Pin<&mut Self>, style: &QString, place: &QString) {
+        self.as_mut().set_busy(true);
+        let (qt, style, place) = (self.qt_thread(), style.to_string(), place.to_string());
+        self.say(if place == "login" { "等待輸入密碼…" } else { "正在更換桌布…" }, false);
+        std::thread::spawn(move || {
+            let done = custom_panel(&["wallpaper", &style, &place]);
+            let now = custom_panel(&["wallpaper", "current"]);
+            let _ = qt.queue(move |mut me| {
+                if let Ok(v) = now {
+                    me.as_mut().set_walls(QString::from(&v));
                 }
                 me.as_mut().set_busy(false);
                 match done {

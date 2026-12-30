@@ -1,6 +1,6 @@
 # kde-custom-panel
 
-自製的 KDE Plasma 面板：可切換的外觀、15 種會動的啟動器圖示、5 款登入啟動畫面，附一個用 Rust 寫的設定程式。目前有三款《Watch Dogs》風格的外觀，圖形都是自己重畫的，沒有使用遊戲的標誌或素材。
+自製的 KDE Plasma 面板：可切換的外觀、15 種會動的啟動器圖示、5 款登入啟動畫面、3 張 4K 桌布，附一個用 Rust 寫的設定程式。目前有三款《Watch Dogs》風格的外觀，圖形都是自己重畫的，沒有使用遊戲的標誌或素材。
 
 ![三款面板：入侵網路、目標檔案、開機序列](docs/panels.png)
 
@@ -8,9 +8,11 @@
 
 ![啟動畫面](docs/splash.png)
 
+![桌布](docs/wallpaper.png)
+
 ## 安裝
 
-環境：Plasma 6.8、Wayland。需要 `cargo`、`python3` 和 Qt 6、Kirigami（CachyOS 的 KDE 版已內建）。
+環境：Plasma 6.8、Wayland。需要 `cargo`、`python3`、Qt 6、Kirigami 和 KAuth（CachyOS 的 KDE 版已內建）。
 
 ```fish
 ./install.fish
@@ -32,7 +34,7 @@ custom-panel sync     # 手動改過設定檔後，套到執行中的面板
 
 - 第一次套用時，原本的面板設定會備份到 `~/.local/state/custom-panel/original/`，`off` 用它還原，套用期間新釘選的程式會保留。
 - 套用期間會拿掉虛擬桌面切換器、原本的時鐘、分隔線和「顯示桌面」按鈕，`off` 之後會回來。
-- 搭配的桌布在 `~/.local/share/wallpapers/WatchDogs-{Network,Target,Boot}.png`，要自己換。
+- 換面板不會動到桌布，桌布分開設定（見下面）。
 
 ## 啟動畫面
 
@@ -46,6 +48,22 @@ custom-panel splash status        # 看目前是哪一款
 ```
 
 款式：`sequence` 幾何序列、`network` 入侵網路、`target` 目標檔案、`boot` 開機序列、`reactor` 反應爐。和面板分開設定，`custom-panel off` 不會動到它。
+
+## 桌布
+
+三張 3840×2160 的桌布，在設定程式的「桌布」分頁選，可以分別用在桌面、鎖定畫面和登入畫面。
+
+```fish
+custom-panel wallpaper target desktop     # 桌面，所有螢幕，立刻生效
+custom-panel wallpaper target lock        # 鎖定畫面
+custom-panel wallpaper target login       # 登入畫面，會要求輸入密碼
+custom-panel wallpaper target all         # 三個都換
+custom-panel wallpaper off all            # 換回原本的（也可以只寫一個地方）
+custom-panel wallpaper status             # 看目前各用哪一張
+```
+
+- 款式：`network`、`target`、`boot`。啟動畫面選同一款時，動畫的最後一格就是這張桌布，會直接接到桌面。
+- 登入畫面只支援 Plasma Login Manager（Plasma 6.6 起的登入程式），不支援 SDDM。
 
 ## 設定
 
@@ -78,6 +96,8 @@ CPU 用量（單一核心，實際桌面「目標檔案」量 14 秒）：平時
 | `theme/splash/` | 啟動畫面。`splash.js` 是畫法，`SplashClock.qml` 是時間軸，Plasma、播放器和設定程式共用 |
 | `src/player.rs`、`src/qml/Player.qml` | 「播完再進入」用的播放器 |
 | `theme/wallpapers/` | 三張 3840×2160 桌布 |
+| `theme/art/` | 產生桌布和啟動畫面圖層的程式。`render.sh` 約 40 秒重畫全部，需要 Blender、Pillow、numpy |
+| `src/login.cpp` | 透過 KDE 的授權機制更換登入畫面的桌布 |
 
 ### 新增圖示
 
@@ -90,4 +110,4 @@ cargo test
 /usr/lib/qt6/bin/qmltestrunner -platform offscreen -input tests
 ```
 
-更多運作方式和踩過的坑在 [docs/internals.md](docs/internals.md)。
+更多運作方式和踩過的坑在 [docs/internals.md](docs/internals.md)。參考影片的逐格分析和動畫設計規律在 [docs/animation-study.md](docs/animation-study.md)。

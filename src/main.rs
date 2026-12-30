@@ -2,6 +2,11 @@ mod backend;
 mod player;
 mod settings;
 
+unsafe extern "C" {
+    /// login.cpp
+    fn custom_panel_save_login(config: *const std::ffi::c_char, image: *const std::ffi::c_char) -> std::ffi::c_int;
+}
+
 use cxx_qt_lib::{QGuiApplication, QQmlApplicationEngine, QQuickStyle, QString, QUrl};
 use cxx_qt_lib_extras::QApplication;
 
@@ -12,8 +17,16 @@ fn main() {
     if let Some(options) = player::options(&args) {
         return play(options);
     }
+    if let [flag, image] = args.as_slice()
+        && flag == "--save-login"
+    {
+        // used by `custom-panel wallpaper`: the new plasmalogin.conf comes in on stdin
+        let config = std::io::read_to_string(std::io::stdin()).unwrap_or_default();
+        let (Ok(config), Ok(image)) = (std::ffi::CString::new(config), std::ffi::CString::new(image.as_str())) else { std::process::exit(2) };
+        std::process::exit(unsafe { custom_panel_save_login(config.as_ptr(), image.as_ptr()) });
+    }
     if !args.is_empty() {
-        eprintln!("custom-panel-config [--splash | --try-splash sequence|network|target|boot|reactor [full]]");
+        eprintln!("custom-panel-config [--splash | --try-splash sequence|network|target|boot|reactor [full] | --save-login <image> <plasmalogin.conf]");
         std::process::exit(2);
     }
     let mut app = QApplication::new();
