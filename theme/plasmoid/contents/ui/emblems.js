@@ -78,9 +78,10 @@ function wave(kind, s, delay, c) {
     else L(pg({ tri: 3, hex: 6, sq: 4, dia: 4 }[kind], z, kind === "sq" ? 45 : 0, 50, kind === "tri" ? 57 : 50), 3, false, o, c)
 }
 // size = side of the icon in px, pad = free room around it for the shock waves
-function draw(ctx, size, pad, id, s, glow) {
-    const m = find(id); x = ctx
-    x.reset(); x.translate(pad, pad); x.scale(size / 100, size / 100); x.lineJoin = "miter"; x.miterLimit = 10
+function draw(ctx, size, pad, id, s, glow) { ctx.reset(); ctx.translate(pad, pad); ctx.scale(size / 100, size / 100); paint(ctx, id, s, glow) }
+// the same on whatever is already set up on ctx, in the 100 x 100 box
+function paint(ctx, id, s, glow) {
+    const m = find(id); x = ctx; x.lineJoin = "miter"; x.miterLimit = 10
     m.base ? m.base() : F([[0, 0], [100, 0], [100, 100], [16, 100], [0, 84]], 1, K)
     if (glow > 0) {
         const r = m.glow || 50, g = x.createRadialGradient(50, 50, 0, 50, 50, r)

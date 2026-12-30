@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
 """custom-panel network|target|boot|off|status|sync|gui
+custom-panel splash sequence|network|target|boot|reactor [full] | off | status
+custom-panel wallpaper network|target|boot|off desktop|lock|login|all
+custom-panel wallpaper status
 
   network  切換到「入侵網路」
   target   切換到「目標檔案」
@@ -7,7 +10,14 @@
   off      還原成原本的面板
   status   看目前是哪一款
   sync     把 ~/.config/custom-panel/config.json 的設定套到執行中的面板，不用重新啟動
-  gui      開啟設定程式"""
+  gui      開啟設定程式
+
+  splash 款式        登入時的啟動畫面，桌面準備好就進入
+  splash 款式 full   整段播完再進入桌面
+  splash off         換回原本的啟動畫面
+
+  wallpaper 款式 地方   把桌布用在 desktop（桌面）、lock（鎖定畫面）、login（登入畫面，會要求輸入密碼）或 all（全部）
+  wallpaper off 地方    換回原本的桌布"""
 import json, os, re, shutil, subprocess, sys, time
 from pathlib import Path
 HOME=Path.home()
@@ -23,6 +33,15 @@ DEFAULTS=DATA/'plasma/plasmoids'/MINE/'contents/defaults.json'
 NAMES={'network':'入侵網路','target':'目標檔案','boot':'開機序列'}
 DROP={MINE,'org.kde.plasma.pager','org.kde.plasma.digitalclock','org.kde.plasma.marginsseparator','org.kde.plasma.showdesktop'}
 UNIT='plasma-plasmashell.service'
+SPLASH={'sequence':'幾何序列','network':'入侵網路','target':'目標檔案','boot':'開機序列','reactor':'反應爐'}
+SPLASHRC,PACKAGE=CFG/'ksplashrc','local.custompanel.splash.'
+# 播完再進入：登入時改由設定程式的播放器代替 ksplashqml。startplasma 啟動時會重新讀 systemd 設定，不用 daemon-reload
+PLAYER=CFG/'systemd/user/plasma-ksplash.service.d/custom-panel.conf'
+
+PLACES={'desktop':'桌面','lock':'鎖定畫面','login':'登入畫面'}
+LOCKRC,LOGINRC,GREETER=CFG/'kscreenlockerrc',Path(os.environ.get('PANEL_LOGINRC') or '/etc/plasmalogin.conf'),Path('/usr/lib/plasma-login-greeter')
+IMAGE='[Greeter][Wallpaper][org.kde.image][General]'   # 鎖定畫面和登入畫面用同樣的寫法
+WALLS=STATE/'original-wallpaper.json'
 
 class Conf:
     """KConfig file kept as ordered [header, lines] groups, so untouched parts stay byte for byte the same."""
@@ -133,7 +152,135 @@ def restore():
     if not [l for l in t.group('[Theme]')[1] if l]: t.drop('[Theme]')
     t.save()
 
+def splash_now():
+    t=Conf(SPLASHRC).get('[KSplash]','Theme') or ''
+    s=t.removeprefix(PACKAGE) if t.startswith(PACKAGE) else ''
+    return (s if s in SPLASH else 'off',s in SPLASH and PLAYER.exists())
+
+def splash(a):
+    if a==['current']: s,full=splash_now(); print(s+(' full' if full else '')); return   # for the settings app
+    if a==['status']: s,full=splash_now(); print('啟動畫面：'+(SPLASH[s]+('（播完再進入桌面）' if full else '（桌面準備好就進入）') if s!='off' else '不是這裡的款式')); return
+    if not a or not (a==['off'] or a[0] in SPLASH and a[1:] in ([],['full'])): sys.exit(__doc__)
+    keep=STATE/'original-splash.json'; c=Conf(SPLASHRC); on=splash_now()[0]!='off'; keys=('Engine','Theme')
+    if a==['off']:
+        PLAYER.unlink(missing_ok=True)
+        if not on: print('目前就不是這裡的啟動畫面，沒有做任何變更。'); return
+        old=json.loads(keep.read_text()) if keep.exists() else {}
+        for k in keys: c.set('[KSplash]',k,old.get(k))
+        if not any(c.group('[KSplash]')[1]): c.drop('[KSplash]')
+        if any(h or any(L) for h,L in c.g): c.save()
+        else: SPLASHRC.unlink()
+        keep.unlink(missing_ok=True); print('已換回原本的啟動畫面，下次登入生效。'); return
+    if not (DATA/'plasma/look-and-feel'/(PACKAGE+a[0])/'contents/splash/Splash.qml').exists(): sys.exit('找不到啟動畫面的檔案，請重跑 install.fish。')
+    if not on: STATE.mkdir(parents=True,exist_ok=True); keep.write_text(json.dumps({k:c.get('[KSplash]',k) for k in keys}))
+    c.set('[KSplash]','Engine','KSplashQML'); c.set('[KSplash]','Theme',PACKAGE+a[0]); CFG.mkdir(parents=True,exist_ok=True); c.save()
+    if a[1:]:
+        PLAYER.parent.mkdir(parents=True,exist_ok=True)
+        PLAYER.write_text(f'# 由 custom-panel 產生：啟動畫面播完再進入桌面\n[Service]\nExecStart=\nExecStart="{HOME}/.local/bin/custom-panel-config" --splash\nSlice=session.slice\n')
+    else: PLAYER.unlink(missing_ok=True)
+    print(f'啟動畫面已換成{SPLASH[a[0]]}，下次登入生效。')
+
+def plasma_script(js):
+    r=subprocess.run(['busctl','--user','--json=short','call','org.kde.plasmashell','/PlasmaShell','org.kde.PlasmaShell','evaluateScript','s',js],capture_output=True,text=True,timeout=15)
+    if r.returncode: raise RuntimeError('聯絡不到 Plasma 桌面：'+r.stderr.strip())
+    return json.loads(r.stdout)['data'][0]
+def wall_file(v): return DATA/'wallpapers'/f'WatchDogs-{v.capitalize()}.png'
+def wall_name(url): return next((v for v in NAMES if (url or '').endswith('/'+wall_file(v).name)),'off')
+def desktops():
+    """Every desktop (one per screen and activity) with its wallpaper."""
+    return json.loads(plasma_script('print(JSON.stringify(desktops().map(d=>{ const p=d.wallpaperPlugin; d.currentConfigGroup=["Wallpaper","org.kde.image","General"]; return {id:d.id,plugin:p,image:String(d.readConfig("Image")||"")} })))'))
+def set_desktops(todo):
+    """todo: {id: {plugin, image}}"""
+    plasma_script('const t=%s; for (const d of desktops()) if (t[d.id]) { d.wallpaperPlugin="org.kde.image"; d.currentConfigGroup=["Wallpaper","org.kde.image","General"]; d.writeConfig("Image",t[d.id].image); d.wallpaperPlugin=t[d.id].plugin; d.reloadConfig() }'%json.dumps(todo))
+def wall_now(place):
+    if place=='desktop':
+        try: d=desktops()
+        except Exception: return 'off'
+        used={wall_name(x['image']) if x['plugin']=='org.kde.image' else 'off' for x in d}
+        return used.pop() if len(used)==1 else 'off'
+    if place=='login' and not (GREETER.exists() and LOGINRC.exists()): return 'none'
+    c=Conf(LOCKRC if place=='lock' else LOGINRC); key='WallpaperPlugin' if place=='lock' else 'WallpaperPluginId'
+    return wall_name(c.get(IMAGE,'Image')) if (c.get('[Greeter]',key) or 'org.kde.image')=='org.kde.image' else 'off'
+
+def local(url):
+    from urllib.parse import unquote
+    p=(url or '').removeprefix('file://'); return next((x for x in (p,unquote(p)) if x and Path(x).exists()),None)
+def login_source(url):
+    """The login screen only keeps its own copy, in a folder we cannot read and that is emptied on every change. Find the picture it came from."""
+    if not url: return None
+    if (p:=local(url)) and not p.startswith('/var/lib/plasmalogin/'): return p
+    from urllib.parse import unquote
+    name=unquote(url.rstrip('/').rsplit('/',1)[-1]); roots=[DATA/'wallpapers',Path('/usr/share/wallpapers'),HOME/'Pictures']
+    for place in (Conf(LOCKRC).get(IMAGE,'Image'),):
+        if (p:=local(place)) and Path(p).name==name: return p
+    return next((os.path.join(d,name) for r in roots for d,dirs,files in os.walk(r) if name in files+dirs),None)
+def save_login(c,picture):
+    t='\n'.join(x for h,L in c.g for x in ([h] if h else [])+L).strip('\n')+'\n'
+    tool=HOME/'.local/bin/custom-panel-config'
+    r=subprocess.run([str(tool) if tool.exists() else 'custom-panel-config','--save-login',picture or ''],input=t,text=True,capture_output=True)
+    if r.returncode==3: raise RuntimeError('沒有通過密碼驗證，登入畫面沒有變更。')
+    if r.returncode: raise RuntimeError('登入畫面存檔失敗：'+(r.stderr.strip().splitlines() or ['原因不明'])[-1])
+
+def wall_apply(v,place,keep):
+    now,url=wall_now(place),'file://'+str(wall_file(v))
+    if place=='desktop':
+        d=desktops()
+        if now=='off': keep['desktop']={str(x['id']):{'plugin':x['plugin'],'image':x['image']} for x in d if wall_name(x['image'])=='off'} or keep.get('desktop',{})
+        set_desktops({x['id']:{'plugin':'org.kde.image','image':url} for x in d}); return
+    if place=='lock':
+        c=Conf(LOCKRC)
+        if now=='off': keep['lock']={'plugin':c.get('[Greeter]','WallpaperPlugin'),'image':c.get(IMAGE,'Image'),'preview':c.get(IMAGE,'PreviewImage')}
+        if c.get('[Greeter]','WallpaperPlugin'): c.set('[Greeter]','WallpaperPlugin','org.kde.image')
+        c.set(IMAGE,'Image',url); c.set(IMAGE,'PreviewImage',url); CFG.mkdir(parents=True,exist_ok=True); c.save(); return
+    c=Conf(LOGINRC); old={'plugin':c.get('[Greeter]','WallpaperPluginId'),'image':c.get(IMAGE,'Image')}
+    if old['plugin']: c.set('[Greeter]','WallpaperPluginId','org.kde.image')
+    if now=='off': old['source']=login_source(old['image'])
+    c.set(IMAGE,'Image',f'file:///var/lib/plasmalogin/wallpapers/{wall_file(v).name}'); save_login(c,str(wall_file(v)))
+    if now=='off': keep['login']=old
+def wall_restore(place,keep):
+    old=keep.get(place)
+    if place=='desktop':
+        d=desktops(); first=next(iter((old or {}).values()),{'plugin':'org.kde.image','image':''})
+        set_desktops({x['id']:(old or {}).get(str(x['id']),first) for x in d if wall_name(x['image'])!='off'})
+    elif place=='lock':
+        c=Conf(LOCKRC); old=old or {}
+        if c.get('[Greeter]','WallpaperPlugin'): c.set('[Greeter]','WallpaperPlugin',old.get('plugin'))
+        c.set(IMAGE,'Image',old.get('image')); c.set(IMAGE,'PreviewImage',old.get('preview'))
+        if not any(c.group(IMAGE)[1]): c.drop(IMAGE)
+        c.save()
+    else:
+        c=Conf(LOGINRC); old=old or {}; src=old.get('source'); src=src if src and Path(src).exists() else None
+        if c.get('[Greeter]','WallpaperPluginId'): c.set('[Greeter]','WallpaperPluginId',old.get('plugin'))
+        c.set(IMAGE,'Image',old.get('image') if src else None)
+        if not any(c.group(IMAGE)[1]): c.drop(IMAGE)
+        save_login(c,src)
+        if old.get('image') and not src: keep.pop(place,None); return '（找不到原本的圖檔，改用系統預設的）'
+    keep.pop(place,None)
+
+def wallpaper(a):
+    if a==['current']: print(json.dumps({p:wall_now(p) for p in PLACES})); return   # for the settings app
+    if a==['status']:
+        for p,n in PLACES.items(): v=wall_now(p); print(f'{n}：'+{'off':'其他桌布','none':'這台沒有使用 Plasma Login Manager'}.get(v,NAMES.get(v,'')))
+        return
+    if len(a)<2 or a[0] not in (*NAMES,'off') or any(p not in (*PLACES,'all') for p in a[1:]): sys.exit(__doc__)
+    v=a[0]; places=list(PLACES) if 'all' in a[1:] else [p for p in PLACES if p in a[1:]]
+    if v!='off' and not wall_file(v).exists(): sys.exit('找不到桌布檔案，請重跑 install.fish。')
+    keep=json.loads(WALLS.read_text()) if WALLS.exists() else {}; failed=False
+    for p in places:
+        now=wall_now(p)
+        try:
+            if now=='none': raise RuntimeError('這台電腦不是用 Plasma Login Manager，無法設定登入畫面。')
+            if v=='off' and now=='off': print(f'{PLACES[p]}目前就不是這裡的桌布，沒有變更。'); continue
+            if v!='off' and now==v: print(f'{PLACES[p]}已經是{NAMES[v]}。'); continue
+            extra=wall_restore(p,keep) if v=='off' else wall_apply(v,p,keep)
+            STATE.mkdir(parents=True,exist_ok=True); WALLS.write_text(json.dumps(keep,ensure_ascii=False))
+            print(f'{PLACES[p]}已換回原本的桌布{extra or ""}。' if v=='off' else f'{PLACES[p]}已換成{NAMES[v]}。')
+        except Exception as e: print(e,file=sys.stderr); failed=True
+    if failed: sys.exit(1)
+
 def main():
+    if sys.argv[1:2]==['splash']: return splash(sys.argv[2:])
+    if sys.argv[1:2]==['wallpaper']: return wallpaper(sys.argv[2:])
     a=sys.argv[1].lower() if len(sys.argv)==2 else ''
     if a not in ('network','target','boot','off','status','current','sync','gui'): sys.exit(__doc__)
     if a=='gui': os.execvp('custom-panel-config',['custom-panel-config'])

@@ -48,10 +48,19 @@ Kirigami.ApplicationWindow {
     // the three panels, drawn live with their current settings
     header: Rectangle {
         color: Kirigami.Theme.backgroundColor
-        implicitHeight: list.implicitHeight + Kirigami.Units.largeSpacing * 2
+        implicitHeight: tabs.height + (list.visible ? list.implicitHeight + Kirigami.Units.largeSpacing * 2 : 0)
+        Controls.TabBar {
+            id: tabs
+            anchors { left: parent.left; right: parent.right; top: parent.top }
+            onCurrentIndexChanged: if (!backend.busy && !backend.failed) backend.message = ""
+            Controls.TabButton { text: "面板"; Accessible.onPressAction: tabs.currentIndex = 0 }
+            Controls.TabButton { text: "啟動畫面"; Accessible.onPressAction: tabs.currentIndex = 1 }
+            Controls.TabButton { text: "桌布"; Accessible.onPressAction: tabs.currentIndex = 2 }
+        }
         ColumnLayout {
             id: list
-            anchors { left: parent.left; right: parent.right; top: parent.top; margins: Kirigami.Units.largeSpacing }
+            visible: tabs.currentIndex === 0
+            anchors { left: parent.left; right: parent.right; top: tabs.bottom; margins: Kirigami.Units.largeSpacing }
             spacing: Kirigami.Units.smallSpacing
             Repeater {
                 id: looks
@@ -103,8 +112,10 @@ Kirigami.ApplicationWindow {
         onAccepted: backend.apply("off")
     }
 
+    WallpaperPage { anchors.fill: parent; visible: tabs.currentIndex === 2; backend: backend }
+    SplashPage { anchors.fill: parent; visible: tabs.currentIndex === 1; shown: visible && win.active && !backend.trying; backend: backend }
     RowLayout {
-        anchors.fill: parent; spacing: 0
+        anchors.fill: parent; spacing: 0; visible: tabs.currentIndex === 0
         Controls.ScrollView {
             id: side
             Layout.fillHeight: true; Layout.preferredWidth: Kirigami.Units.gridUnit * 20
@@ -182,10 +193,10 @@ Kirigami.ApplicationWindow {
             Controls.Label {
                 Layout.fillWidth: true; wrapMode: Text.Wrap; maximumLineCount: 3; elide: Text.ElideRight
                 color: backend.failed ? Kirigami.Theme.negativeTextColor : Kirigami.Theme.textColor
-                text: backend.message || (win.live ? "調整會直接出現在面板上。" : "這款目前沒有使用，調整會先存起來，套用後生效。")
+                text: backend.message || (tabs.currentIndex === 1 ? "啟動畫面在登入時出現，套用後下次登入生效。" : tabs.currentIndex === 2 ? "先選一張，再決定用在哪裡。原本的桌布會記住，隨時可以換回來。" : win.live ? "調整會直接出現在面板上。" : "這款目前沒有使用，調整會先存起來，套用後生效。")
             }
             Controls.BusyIndicator { running: backend.busy; visible: running; implicitHeight: Kirigami.Units.iconSizes.medium; implicitWidth: implicitHeight }
-            Controls.Button { text: "還原原本的面板"; icon.name: "edit-undo"; visible: backend.current in win.names; enabled: !backend.busy; onClicked: undo.open() }
+            Controls.Button { text: "還原原本的面板"; icon.name: "edit-undo"; visible: tabs.currentIndex === 0 && backend.current in win.names; enabled: !backend.busy; onClicked: undo.open() }
         }
     }
 }
