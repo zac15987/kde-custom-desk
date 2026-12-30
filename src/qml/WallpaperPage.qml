@@ -8,11 +8,18 @@ ColumnLayout {
     id: page
     required property var backend
     property string pick: "network"
-    readonly property var names: ({ network: "入侵網路", target: "目標檔案", boot: "開機序列" })
+    readonly property var names: ({ network: "入侵網路", target: "目標檔案", boot: "開機序列",
+        globe: "全球連線", daylight: "白晝城市", circuit: "電路核心", corridor: "機房走道", terrain: "等高線", signal: "訊號山脊" })
     readonly property var about: ({
         network: "掃描線構成的城市，青色光纜斜穿畫面，中央是撕裂的 PLASMA 字樣。",
         target: "俯視的半透明城市地圖，標出系統服務，鎖定框鎖住目標。",
-        boot: "三角網格上的駭客介面：大型標誌、CACHYOS 字樣與八塊資訊面板。" })
+        boot: "三角網格上的駭客介面：大型標誌、CACHYOS 字樣與八塊資訊面板。",
+        globe: "光點組成的地球，航線連起十五個節點，外圈是刻度和衛星軌道。",
+        daylight: "白天的芝加哥，依真實建築資料製作，藍線把各個系統服務連到 Wayland。唯一的淺色桌布。地圖資料 © OpenStreetMap contributors。",
+        circuit: "俯視的電路板：中央是處理器的內部配置，線路往四周的晶片散開。",
+        corridor: "兩排沖孔網門的機櫃，藍色燈號從門後透出來。",
+        terrain: "等高線地形圖，山名是 Linux 的掛載點，藍線是登上 MOUNT / 的路線。",
+        signal: "一層層的訊號波形疊成山脊，只有一道藍色。最簡潔的一張。" })
     readonly property var used: { try { return JSON.parse(backend.walls) } catch (e) { return {} } }
     readonly property var places: [
         { id: "desktop", name: "桌面", icon: "preferences-desktop-wallpaper", note: "所有螢幕，立刻生效" },
@@ -35,18 +42,18 @@ ColumnLayout {
         }
     }
     RowLayout {
-        Layout.alignment: Qt.AlignHCenter; Layout.leftMargin: Kirigami.Units.largeSpacing; Layout.rightMargin: Kirigami.Units.largeSpacing
+        spacing: Kirigami.Units.smallSpacing; Layout.fillWidth: true; Layout.leftMargin: Kirigami.Units.largeSpacing; Layout.rightMargin: Kirigami.Units.largeSpacing
         Repeater {
-            model: ["network", "target", "boot"]
+            model: ["network", "target", "boot", "globe", "daylight", "circuit", "corridor", "terrain", "signal"]   // names would come sorted
             Controls.ItemDelegate {
                 id: card
                 required property string modelData
-                Layout.preferredWidth: 220; highlighted: page.pick === modelData; text: page.names[modelData]
+                Layout.fillWidth: true; Layout.preferredWidth: 100; Layout.maximumWidth: 220; padding: Kirigami.Units.smallSpacing; highlighted: page.pick === modelData; text: page.names[modelData]
                 Accessible.onPressAction: clicked()
                 onClicked: page.pick = modelData
                 contentItem: ColumnLayout {
                     Image { Layout.fillWidth: true; Layout.preferredHeight: width * 9 / 16; source: page.file(card.modelData); sourceSize.width: 440; asynchronous: true }
-                    Controls.Label { text: card.text; horizontalAlignment: Text.AlignHCenter; Layout.fillWidth: true; font.bold: card.highlighted; color: card.highlighted ? Kirigami.Theme.highlightedTextColor : Kirigami.Theme.textColor }
+                    Controls.Label { text: card.text; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight; Layout.fillWidth: true; font.bold: card.highlighted; color: card.highlighted ? Kirigami.Theme.highlightedTextColor : Kirigami.Theme.textColor }
                 }
             }
         }

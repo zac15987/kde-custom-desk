@@ -113,8 +113,8 @@ w('plasma/plasmoids/local.custompanel/contents/ui/img/marks.svg',svg(60,46,''.jo
 w('plasma/plasmoids/local.custompanel/contents/ui/img/marks-hot.svg',svg(60,46,''.join(f'<rect x="{2+i*7}" y="{4+j*7}" width="2" height="2" fill="#12c8f4"/>' for i in range(8) for j in range(4))+''.join(f'<path d="M{2+i*11} 38l5 5M{7+i*11} 38l-5 5" stroke="#12c8f4" stroke-width="1.500"/>' for i in range(5))))
 w('plasma/plasmoids/local.custompanel/contents/ui/img/net.js','.pragma library\nvar points='+json.dumps(NET)+'\n')
 # the layers each splash screen shows (SplashView.qml)
-ART={'sequence':'','network':'network-first.jpg network.jpg network-ink.png network-rest.png','target':'target-first.jpg target.jpg target-ink.png target-rest.png','boot':'boot.jpg boot-ink.png boot-rest.png','reactor':'reactor-ink.png reactor-rest.png'}
-for v,n in(('sequence','幾何序列'),('network','入侵網路'),('target','目標檔案'),('boot','開機序列'),('reactor','反應爐')):
+ART={'sequence':'','network':'network-first.jpg network.jpg network-ink.png network-rest.png','target':'target-first.jpg target.jpg target-ink.png target-rest.png','boot':'boot.jpg boot-ink.png boot-rest.png','daylight':'daylight.jpg daylight-first.jpg daylight-when.png daylight-ink.png daylight-rest.png wave.qsb','reactor':'reactor-ink.png reactor-rest.png'}
+for v,n in(('sequence','幾何序列'),('network','入侵網路'),('target','目標檔案'),('daylight','白晝城市'),('boot','開機序列'),('reactor','反應爐')):
     d=f'plasma/look-and-feel/local.custompanel.splash.{v}/'; src=os.path.join(HERE,'splash')
     w(d+'metadata.json',json.dumps({"KPackageStructure":"Plasma/LookAndFeel","KPlugin":{"Id":f"local.custompanel.splash.{v}","Name":f"KDE 自訂面板 {n}","Description":"Animated splash screen","License":"MIT","Version":"1.0"},"X-Plasma-APIVersion":"2"},ensure_ascii=False,indent=2))
     w(d+'contents/splash/Splash.qml',open(os.path.join(src,'Splash.qml')).read().replace('@KIND@',v))

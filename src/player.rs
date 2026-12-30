@@ -6,7 +6,7 @@ use std::{os::unix::process::CommandExt, pin::Pin, process::Command, sync::OnceL
 
 /// ids of the look-and-feel packages, without the style at the end
 pub const PACKAGE: &str = "local.custompanel.splash.";
-const STYLES: [&str; 5] = ["sequence", "network", "target", "boot", "reactor"];
+const STYLES: [&str; 6] = ["sequence", "network", "target", "daylight", "boot", "reactor"];
 
 pub struct Options {
     style: String,

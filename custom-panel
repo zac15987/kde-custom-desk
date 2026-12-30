@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """custom-panel network|target|boot|off|status|sync|gui
-custom-panel splash sequence|network|target|boot|reactor [full] | off | status
-custom-panel wallpaper network|target|boot|off desktop|lock|login|all
+custom-panel splash sequence|network|target|daylight|boot|reactor [full] | off | status
+custom-panel wallpaper network|target|boot|globe|daylight|circuit|corridor|terrain|signal|off desktop|lock|login|all
 custom-panel wallpaper status
 
   network  切換到「入侵網路」
@@ -33,7 +33,7 @@ DEFAULTS=DATA/'plasma/plasmoids'/MINE/'contents/defaults.json'
 NAMES={'network':'入侵網路','target':'目標檔案','boot':'開機序列'}
 DROP={MINE,'org.kde.plasma.pager','org.kde.plasma.digitalclock','org.kde.plasma.marginsseparator','org.kde.plasma.showdesktop'}
 UNIT='plasma-plasmashell.service'
-SPLASH={'sequence':'幾何序列','network':'入侵網路','target':'目標檔案','boot':'開機序列','reactor':'反應爐'}
+SPLASH={'sequence':'幾何序列','network':'入侵網路','target':'目標檔案','daylight':'白晝城市','boot':'開機序列','reactor':'反應爐'}
 SPLASHRC,PACKAGE=CFG/'ksplashrc','local.custompanel.splash.'
 # 播完再進入：登入時改由設定程式的播放器代替 ksplashqml。startplasma 啟動時會重新讀 systemd 設定，不用 daemon-reload
 PLAYER=CFG/'systemd/user/plasma-ksplash.service.d/custom-panel.conf'
@@ -184,8 +184,9 @@ def plasma_script(js):
     r=subprocess.run(['busctl','--user','--json=short','call','org.kde.plasmashell','/PlasmaShell','org.kde.PlasmaShell','evaluateScript','s',js],capture_output=True,text=True,timeout=15)
     if r.returncode: raise RuntimeError('聯絡不到 Plasma 桌面：'+r.stderr.strip())
     return json.loads(r.stdout)['data'][0]
+PICTURES={**NAMES,'globe':'全球連線','daylight':'白晝城市','circuit':'電路核心','corridor':'機房走道','terrain':'等高線','signal':'訊號山脊'}   # the wallpapers: one per panel, and more
 def wall_file(v): return DATA/'wallpapers'/f'WatchDogs-{v.capitalize()}.png'
-def wall_name(url): return next((v for v in NAMES if (url or '').endswith('/'+wall_file(v).name)),'off')
+def wall_name(url): return next((v for v in PICTURES if (url or '').endswith('/'+wall_file(v).name)),'off')
 def desktops():
     """Every desktop (one per screen and activity) with its wallpaper."""
     return json.loads(plasma_script('print(JSON.stringify(desktops().map(d=>{ const p=d.wallpaperPlugin; d.currentConfigGroup=["Wallpaper","org.kde.image","General"]; return {id:d.id,plugin:p,image:String(d.readConfig("Image")||"")} })))'))
@@ -225,6 +226,7 @@ def wall_apply(v,place,keep):
     now,url=wall_now(place),'file://'+str(wall_file(v))
     if place=='desktop':
         d=desktops()
+        if not d: raise RuntimeError('Plasma 桌面還沒載入，桌布沒有變更。')
         if now=='off': keep['desktop']={str(x['id']):{'plugin':x['plugin'],'image':x['image']} for x in d if wall_name(x['image'])=='off'} or keep.get('desktop',{})
         set_desktops({x['id']:{'plugin':'org.kde.image','image':url} for x in d}); return
     if place=='lock':
@@ -260,9 +262,9 @@ def wall_restore(place,keep):
 def wallpaper(a):
     if a==['current']: print(json.dumps({p:wall_now(p) for p in PLACES})); return   # for the settings app
     if a==['status']:
-        for p,n in PLACES.items(): v=wall_now(p); print(f'{n}：'+{'off':'其他桌布','none':'這台沒有使用 Plasma Login Manager'}.get(v,NAMES.get(v,'')))
+        for p,n in PLACES.items(): v=wall_now(p); print(f'{n}：'+{'off':'其他桌布','none':'這台沒有使用 Plasma Login Manager'}.get(v,PICTURES.get(v,'')))
         return
-    if len(a)<2 or a[0] not in (*NAMES,'off') or any(p not in (*PLACES,'all') for p in a[1:]): sys.exit(__doc__)
+    if len(a)<2 or a[0] not in (*PICTURES,'off') or any(p not in (*PLACES,'all') for p in a[1:]): sys.exit(__doc__)
     v=a[0]; places=list(PLACES) if 'all' in a[1:] else [p for p in PLACES if p in a[1:]]
     if v!='off' and not wall_file(v).exists(): sys.exit('找不到桌布檔案，請重跑 install.fish。')
     keep=json.loads(WALLS.read_text()) if WALLS.exists() else {}; failed=False
@@ -271,10 +273,10 @@ def wallpaper(a):
         try:
             if now=='none': raise RuntimeError('這台電腦不是用 Plasma Login Manager，無法設定登入畫面。')
             if v=='off' and now=='off': print(f'{PLACES[p]}目前就不是這裡的桌布，沒有變更。'); continue
-            if v!='off' and now==v: print(f'{PLACES[p]}已經是{NAMES[v]}。'); continue
+            if v!='off' and now==v: print(f'{PLACES[p]}已經是{PICTURES[v]}。'); continue
             extra=wall_restore(p,keep) if v=='off' else wall_apply(v,p,keep)
             STATE.mkdir(parents=True,exist_ok=True); WALLS.write_text(json.dumps(keep,ensure_ascii=False))
-            print(f'{PLACES[p]}已換回原本的桌布{extra or ""}。' if v=='off' else f'{PLACES[p]}已換成{NAMES[v]}。')
+            print(f'{PLACES[p]}已換回原本的桌布{extra or ""}。' if v=='off' else f'{PLACES[p]}已換成{PICTURES[v]}。')
         except Exception as e: print(e,file=sys.stderr); failed=True
     if failed: sys.exit(1)
 

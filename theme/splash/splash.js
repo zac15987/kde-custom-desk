@@ -63,6 +63,9 @@ function mesh() { if (taken) return taken; const { nodes: N, edges: E } = Scenes
     return taken = { dist: D, edges: E.map(([a, b, w, o]) => { const [x, y] = D[a] <= D[b] ? [a, b] : [b, a]; return [x, y, D[x], len(a, b), w, o] }) } }
 const SCAN = [.6, 1.1], sweep = t => 1920 * io((t - SCAN[0]) / SCAN[1])   // how far the scan has come
 const passes = x => { const v = cl(x / 1920); return SCAN[0] + SCAN[1] * (v < .5 ? Math.cbrt(v / 4) : 1 - Math.cbrt(2 * (1 - v)) / 2) }   // ... and when it reaches x
+// daylight: the day comes between these two moments of the login, slow at first; reach() is when it gets to a distance
+const DAWN = [.5, .8], dawn = p => 1.08 * seg(p, DAWN[0], DAWN[1]) ** 1.7, reach = d => DAWN[0] + (DAWN[1] - DAWN[0]) * (d / 1.08) ** (1 / 1.7)
+const back = e => .53 * (1 - e) ** 1.25 - .02 * seg(e, .8, 1)   // and the way back, slower towards the middle
 const join = t => seg(t, 3.7, 4.2)   // the drawn mesh hands over to the painted one
 // a square of the city sharpens in steps: -1 dark, 0..2 ever finer blocks, 3 the picture
 const focus = (i, t) => max(-1, min(3, floor((t - .22 - .34 * rnd(i * 3 + 7)) / .11)))
@@ -168,6 +171,19 @@ const splashes = [
     if (done > 0 && done < 1) { at(target[0], target[1], () => { c.scale(1, .62); arc(1500 * out(done), 0, TAU, 7 * (1 - done) + 1, 1 - done) }); tiles.forEach(v => { if (PANEL(v)) frame(v[0] + 1, v[1] + 1, v[2] - 2, v[3] - 2, 1, 1 - done, C) }) }
     const z = seg(t, .5, .8) * rest, q = min(1, p / .9); box(750, 1012, 420, 1.5, .3 * z); box(750, 1011, 420 * q, 3, z, C); text(('00' + floor(100 * q)).slice(-3), 1170, 1000, 14, z, W, 'right')
 } },
+{ id: 'daylight', name: '白晝城市', art: { wave: true }, length: 5.6, ending: 1.4, draw(t, p, n) {
+    // From night to day: the city shows as data, the services report in, then a wave runs from the middle through every street and leaves
+    // the city in daylight. SplashView.qml draws the wave; here are the links and labels of the night, which hand over to the wallpaper's.
+    const { points } = Scenes.daylight, [, hx, hy] = points[0], gone = 1 - seg(p, .93, 1)
+    const start = i => i ? 1.15 + i * .11 : .75
+    points.forEach(([, x, y, , d], i) => { const from = start(i), day = p >= reach(d), k = io((t - from) / .4), mx = (x + hx) / 2, my = min(y, hy) - 60
+        if (i && k > 0) { const q = []; for (let j = 0; j <= 24; j++) { const u = j / 24, v = 1 - u; q.push([v * v * v * hx + 3 * v * u * mx + u * u * u * x, v * v * v * hy + 3 * v * u * my + u * u * u * y]) } trace(q, k, 2.6, gone, day ? '#008fc2' : C); if (k < 1) { const e = q[floor(k * 24)]; box(e[0] - 5, e[1] - 5, 10, 10) }
+            const run = (t - 2.5 - i * .03) % 1.1 / .55; if (run >= 0 && run < 1 && !day) { const e = q[floor(run * 24)]; box(e[0] - 3.5, e[1] - 3.5, 7, 7) } } })
+    points.forEach(([name, x, y, s, d], i) => { const u = t - start(i) - (i ? .36 : 0); if (u < 0 || p >= reach(d)) return
+        if (arrive(u / .3) > .3) { box(x - 5, y - 5, 10, 10); const k = floor(u * 22); tag(x, y - 5, name.slice(0, k) + '*'.repeat(max(0, name.length - k)), name.length, s, !i) } })
+    const h = seg(t, .6, .9); if (h > 0) { at(hx, hy, () => { arc(mix(110, 30, out(h)), 0, TAU, 3, arrive(h) * gone, p > .5 ? '#008fc2' : C); arc(mix(150, 48, out(h)), 0, TAU, 1.6, arrive(h) * gone, p > .5 ? '#0b0c0e' : W) }) }
+    const ready = points.filter((q, i) => t > 1.6 + i * .11).length, say = 'STARTING SERVICES'; if (t > .5 && p < DAWN[0]) { const k = floor((t - .5) * 22); text(say.slice(0, k) + '*'.repeat(max(0, say.length - k)), 112, 846, 22, 1, W, 'left'); text(('0' + ready).slice(-2) + ' / ' + points.length, 112, 880, 22, 1, C, 'left') }
+} },
 { id: 'boot', name: '開機序列', art: {}, draw(t, p, n) {
     // One thing leads to the next, from the middle outwards: a point, the ring, the mark, the lines to the sides, the panels, the title.
     // Once everything stands, a single beat drives all of it: the core beats, the wave reaches the panels, the arcs move on one step.
@@ -241,6 +257,7 @@ const splashes = [
 } }]
 // ---- when each part of a picture appears. The places come from scenes.js (made by theme/art/compose.py), the choreography is ours
 const STAGE = {
+    daylight([x, y, w, h], i) { return h === 73 ? ['bar', 0, y < 850 ? .8 : .845] : ['flick', 0, reach(Scenes.daylight.points[i][4])] },
     network([x, y, w]) { return w > 600 ? ['bar', 2.2, 0] : ['wipe', 2.6, 0] },
     target([x, y, w, h]) {
         if (w === 248) return ['flick', 1, .59]; if (h === 76) return ['bar', 1, [.67, .72, .77, .83][(y - 376) / 80]]
@@ -256,7 +273,7 @@ const STAGE = {
     reactor([x, y]) { return ['build', .95 + (y > 500 ? .5 : y > 300 ? .25 : 0), 0] }
 }
 const DONE = {}
-function scene(id) { if (!STAGE[id]) return Scenes[id]; if (!DONE[id]) DONE[id] = Object.assign({}, Scenes[id], { tiles: Scenes[id].tiles.map(q => [...q.slice(0, 4), ...STAGE[id](q)]) }); return DONE[id] }
+function scene(id) { if (!STAGE[id]) return Scenes[id]; if (!DONE[id]) DONE[id] = Object.assign({}, Scenes[id], { tiles: Scenes[id].tiles.map((q, i) => [...q.slice(0, 4), ...STAGE[id](q, i)]) }); return DONE[id] }
 // The ending: v goes 0..1 while the desktop is uncovered. cut() makes holes, rim() draws the edge of the opening.
 const cut = f => { c.save(); c.globalCompositeOperation = 'destination-out'; f(); c.restore() }
 const END = {
@@ -265,6 +282,7 @@ const END = {
 }
 // seconds a full play takes before its ending
 function length(id) { return find(id).length || 5 }
+function ending(id) { return find(id).ending || .9 }
 function find(id) { return splashes.find(s => s.id === id) || splashes[0] }
 // ---- for SplashView.qml: the layers of a picture, in the wallpaper's coordinates
 // 0..1 of a tile [x, y, w, h, effect, seconds, progress]; while the desktop is uncovered (end) they go out one by one

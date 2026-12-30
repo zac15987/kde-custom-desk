@@ -10,6 +10,7 @@ Item {
     property bool running: true
     property int fps: 60
     property real length: 5           // seconds before the ending of a full play
+    property real ending: .9          // seconds the ending of a full play takes
     readonly property real limit: 20  // never cover the desktop longer than this
 
     property real time: 0
@@ -17,7 +18,7 @@ Item {
     property real leaving: -1            // when the ending began
     readonly property bool there: demo ? time >= 2 : ready
     readonly property int step: demo ? (time < .7 ? 3 : time < 1.4 ? 4 : 5) : stage
-    readonly property real end: full && leaving >= 0 ? Math.min(1, (time - leaving) / .9) : 0
+    readonly property real end: full && leaving >= 0 ? Math.min(1, (time - leaving) / ending) : 0
     readonly property real fade: !full && leaving >= 0 ? Math.max(0, 1 - (time - leaving) / .5) : 1
     signal ticked()
     signal finished()
@@ -28,7 +29,7 @@ Item {
         progress = full ? Math.max(progress, Math.min(time / length, there ? 1 : .92)) : progress + (goal - progress) * Math.min(1, dt * 4)
         if (leaving < 0 && (time >= limit || there && (!full || skip || time >= length))) leaving = time
         ticked()
-        if (leaving >= 0 && time - leaving >= (full ? .9 : .5)) finished()
+        if (leaving >= 0 && time - leaving >= (full ? ending : .5)) finished()
     }
     FrameAnimation { property real due: 0; running: k.running; onTriggered: { due += frameTime; if (due >= .8 / k.fps) { const d = Math.min(due, .1); due = 0; k.advance(d) } } }
 }

@@ -14,6 +14,7 @@ ColumnLayout {
     readonly property bool using: backend.splash === pick && backend.splashFull === full
     readonly property var about: ({
         sequence: "細白線圖形快速閃切：亂碼收斂成 Login，游標打出 Plasma，接著是 X 矩陣、故障橫條和疊加的圖形，背景全黑。",
+        daylight: "黑夜裡的線框城市，系統服務一個個連上線。青色的波從市中心掃過每條街，留下白天的城市，最後從外圍收回中心，揭開桌面。唯一由暗轉亮的一款。",
         network: "白色橫條劈開黑暗，留下一條光纜。從光纜接入後，訊號一個節點接一個節點佔領整張網，最後連成 PLASMA。",
         target: "掃描線把線框城市變成實體，準星逐棟比對，找到相符的才鎖定，接著打開檔案，一行行確認身分後放行。",
         boot: "從中心一點畫出標誌，訊號沿線傳到兩側，面板由上而下逐一組裝；之後全部跟著同一個節拍運轉。",
@@ -24,7 +25,7 @@ ColumnLayout {
 
     // start from what is really in use
     Connections { target: page.backend; function onSplashChanged() { if (page.backend.splash in page.about) page.choose(page.backend.splash) } function onSplashFullChanged() { page.full = page.backend.splashFull } }
-    SplashClock { id: timeline; demo: true; full: true; length: Splash.length(page.pick); running: page.shown; onFinished: rest.start() }
+    SplashClock { id: timeline; demo: true; full: true; length: Splash.length(page.pick); ending: Splash.ending(page.pick); running: page.shown; onFinished: rest.start() }
     Timer { id: rest; interval: 1200; onTriggered: timeline.restart() }
     SplashClock { id: small; demo: true; full: true; fps: 20; running: page.shown; length: Math.max(...Splash.splashes.map(s => Splash.length(s.id))); onFinished: restart() }
 
