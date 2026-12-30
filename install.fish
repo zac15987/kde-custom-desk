@@ -17,6 +17,9 @@ cp theme/wallpapers/*.png $share/wallpapers/
 install -m755 custom-panel target/release/custom-panel-config $bin/; or exit 1
 string replace 'Exec=custom-panel-config' "Exec=$bin/custom-panel-config" <data/local.custompanel.config.desktop >$share/applications/local.custompanel.config.desktop
 cp data/local.custompanel.config.svg $share/icons/hicolor/scalable/apps/
+# KDE 看資料夾的修改時間決定要不要重建選單快取，只覆寫檔案的話，選單會一直顯示舊的名稱
+touch $share/applications
+type -q kbuildsycoca6; and kbuildsycoca6 2>/dev/null
 echo "已安裝。"
 
 # 面板正在用的話，重新套用一次才會載入新版
