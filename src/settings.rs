@@ -17,10 +17,18 @@ pub struct Theme {
     pub opacity: f64,
 }
 
+/// sound of the splash screens, only when they play to their end
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Splash {
+    pub sound: bool,
+    pub volume: f64,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Settings {
     pub fps: u32,
     pub battery_saver: bool,
+    pub splash: Splash,
     pub themes: BTreeMap<String, Theme>,
 }
 
@@ -43,6 +51,7 @@ impl Settings {
 
     fn clamp(&mut self) {
         self.fps = self.fps.clamp(10, 60);
+        self.splash.volume = self.splash.volume.clamp(0.0, 1.0);
         for t in self.themes.values_mut() {
             t.speed = t.speed.clamp(0.2, 3.0);
             t.glow = t.glow.clamp(0.0, 1.0);

@@ -42,22 +42,6 @@ function tag(x, y, s, n, px, blue) { const w = n * px * .602 + px * .9, h = px *
 // the faint grid of squares and diagonals, in the 1600 x 1000 space; o fades it in from the middle
 function grid(o) { if (o <= 0) return; const g = 50, r = 1150 * o; c.beginPath(); for (let i = -23; i <= 23; i++) { const v = i * g, h = Math.sqrt(max(0, r * r - v * v)); c.moveTo(v, -h); c.lineTo(v, h); c.moveTo(-h, v); c.lineTo(h, v) }
     c.globalAlpha = .13; c.lineWidth = 1.2; c.strokeStyle = W; c.stroke(); c.beginPath(); for (let i = -36; i <= 36; i++) { const v = i * g; c.moveTo(v - 700, -700); c.lineTo(v + 700, 700); c.moveTo(v + 700, -700); c.lineTo(v - 700, 700) } c.globalAlpha = .06 * o; c.lineWidth = 1; c.stroke() }
-// the progress bar under the geometric sequence: a hairline scale of fine cells, small on purpose
-function loader(t, p, n) {
-    const N = 60, L = 210, y = 396, h = 7, pitch = 2 * L / N, open = out(seg(t, .05, .6)), full = p >= .985, head = full ? N : p / .985 * N, show = seg(t, .35, .7)
-    for (let i = 0; i < N; i++) {
-        if (abs(i + .5 - N / 2) > N / 2 * open) continue
-        const x = -L + i * pitch, age = head - i; box(x, y, pitch - 3, h, .14)
-        if (age > 0) { const k = min(1, age), hot = full ? 0 : cl(1 - age / 9); box(x, y, (pitch - 3) * k, h, 1, W); box(x, y, (pitch - 3) * k, h, full ? 1 : hot, C) }
-    }
-    if (!full && open === 1) { const x = -L + head * pitch - 1; at(x, y + h / 2, () => glow(26, .55)); box(x, y - 5, 1.6, h + 10) }
-    // hairline with a mark for every login step
-    box(-L * open, y + h + 8, 2 * L * open, 1, .3); box(-L, y + h + 8, 2 * L * min(p / .985, 1) * open, 1, .9, C)
-    for (let i = 0; i < 4; i++) { const X = -L + 2 * L * i / 3, on = p >= i / 3 * .985; if (abs(X) <= L * open + .1) at(X, y + h + 8.5, () => { const d = poly(4, 5); fill(d, 1, on ? i === 3 ? C : W : K); line(d, 1.4, on ? 1 : .45, W, false) }) }
-    if (show <= 0) return
-    const say = full ? 'ACCESS GRANTED' : ['OPENING SESSION', 'STARTING KWIN', 'LOADING PLASMA'][min(2, floor(p * 3))]
-    text(dec(say, min(show, full ? 1 : cl(p * 3 % 1 * 5)), t), -L, y - 15, 13, .85, full ? C : W); text(('00' + floor(100 * min(1, p / .985))).slice(-3), L, y - 15, 13, show, W, 'right')
-}
 // ---- pieces that build themselves (docs/animation-study.md says where these habits come from)
 // the first part of a line through the points q, k = 0..1
 function trace(q, k, w = 2, o = 1, col = W) { if (k <= 0) return; const d = q.slice(1).map((v, i) => Math.hypot(v[0] - q[i][0], v[1] - q[i][1])); let left = d.reduce((a, b) => a + b, 0) * cl(k); const r = [q[0]]
@@ -79,11 +63,14 @@ function mesh() { if (taken) return taken; const { nodes: N, edges: E } = Scenes
     return taken = { dist: D, edges: E.map(([a, b, w, o]) => { const [x, y] = D[a] <= D[b] ? [a, b] : [b, a]; return [x, y, D[x], len(a, b), w, o] }) } }
 const SCAN = [.6, 1.1], sweep = t => 1920 * io((t - SCAN[0]) / SCAN[1])   // how far the scan has come
 const passes = x => { const v = cl(x / 1920); return SCAN[0] + SCAN[1] * (v < .5 ? Math.cbrt(v / 4) : 1 - Math.cbrt(2 * (1 - v)) / 2) }   // ... and when it reaches x
+// daylight: the day comes between these two moments of the login, slow at first; reach() is when it gets to a distance
+const DAWN = [.5, .8], dawn = p => 1.08 * seg(p, DAWN[0], DAWN[1]) ** 1.7, reach = d => DAWN[0] + (DAWN[1] - DAWN[0]) * (d / 1.08) ** (1 / 1.7)
+const back = e => .53 * (1 - e) ** 1.25 - .02 * seg(e, .8, 1)   // and the way back, slower towards the middle
 const join = t => seg(t, 3.7, 4.2)   // the drawn mesh hands over to the painted one
 // a square of the city sharpens in steps: -1 dark, 0..2 ever finer blocks, 3 the picture
 const focus = (i, t) => max(-1, min(3, floor((t - .22 - .34 * rnd(i * 3 + 7)) / .11)))
 const splashes = [
-{ id: 'sequence', name: '幾何序列', length: 5.9, draw(t, p, n) {
+{ id: 'sequence', name: '幾何序列', ground: '#000', length: 5.9, draw(t, p, n) {
     // A storyboard: shapes cut in and out like a console waking up. during(a, b) is true inside a scene, v is 0..1 through it.
     // Login comes first, because a login can be over in 2 s.
     const w = 3, u = t % 6.9, f = floor(u * 30), during = (a, b) => u >= a && u < b
@@ -92,7 +79,6 @@ const splashes = [
     const hex = (r, a = 0, o = 1) => line(poly(6, r, a), w, o, W, false), dia = (r, a = 0, cy = 0) => at(0, cy, () => line(poly(4, r, a), w, 1, W, false))
     const tri = (top, half, tip, col = W) => line([[-half, top], [half, top], [0, tip]], w, 1, col, false), ring = r => arc(r, 0, TAU, w)
 
-    grid(out(seg(t, .1, 1.4)))
     if (during(0, .1)) spokes(0, 185)
     if (during(.1, .2)) hex(mix(105, 210, seg(u, .1, .2)), PI / 6)
     // the hexagon spins to a stop while nonsense words grow and settle into Login
@@ -129,7 +115,6 @@ const splashes = [
     if (during(4.82, 5.16)) hex(mix(142, 184, seg(u, 4.82, 5.16) ** 2.4))
     if (during(5.16, 5.23) || during(5.29, 5.36)) { hex(190); cross(208, 205, 0, C) }
     if (during(5.42, 5.49) || during(5.53, 6.25)) { [74, 318, wide, 409].forEach((x, i) => box(-218, -152 + i * 72, x, 63, 1, i === 2 ? C : W)); if (u > 5.53) text(dec('PLASMA', seg(u, 5.53, 5.75), t), -200, 25, 52, 1, K, 'left', false) }
-    loader(t, p, n)
 } },
 // These three are pictures: the wallpaper in layers (see SplashView.qml), with moving light drawn on top. Same 1920 x 1080 sheet as the wallpaper,
 // so at the end of a full play the picture is the wallpaper, and the desktop takes over without a cut.
@@ -185,6 +170,19 @@ const splashes = [
         routes.forEach(q => { for (let m = 6; m >= 0; m--) { const d = R - m * 13; if (d < 0) continue; const v = along(q, d); if (v) box(v[0] - 4, v[1] - 4, 8, 8, (1 - m / 7) * rest, m ? C : W) } }) }
     if (done > 0 && done < 1) { at(target[0], target[1], () => { c.scale(1, .62); arc(1500 * out(done), 0, TAU, 7 * (1 - done) + 1, 1 - done) }); tiles.forEach(v => { if (PANEL(v)) frame(v[0] + 1, v[1] + 1, v[2] - 2, v[3] - 2, 1, 1 - done, C) }) }
     const z = seg(t, .5, .8) * rest, q = min(1, p / .9); box(750, 1012, 420, 1.5, .3 * z); box(750, 1011, 420 * q, 3, z, C); text(('00' + floor(100 * q)).slice(-3), 1170, 1000, 14, z, W, 'right')
+} },
+{ id: 'daylight', name: '白晝城市', art: { wave: true }, length: 5.6, ending: 1.4, draw(t, p, n) {
+    // From night to day: the city shows as data, the services report in, then a wave runs from the middle through every street and leaves
+    // the city in daylight. SplashView.qml draws the wave; here are the links and labels of the night, which hand over to the wallpaper's.
+    const { points } = Scenes.daylight, [, hx, hy] = points[0], gone = 1 - seg(p, .93, 1)
+    const start = i => i ? 1.15 + i * .11 : .75
+    points.forEach(([, x, y, , d], i) => { const from = start(i), day = p >= reach(d), k = io((t - from) / .4), mx = (x + hx) / 2, my = min(y, hy) - 60
+        if (i && k > 0) { const q = []; for (let j = 0; j <= 24; j++) { const u = j / 24, v = 1 - u; q.push([v * v * v * hx + 3 * v * u * mx + u * u * u * x, v * v * v * hy + 3 * v * u * my + u * u * u * y]) } trace(q, k, 2.6, gone, day ? '#008fc2' : C); if (k < 1) { const e = q[floor(k * 24)]; box(e[0] - 5, e[1] - 5, 10, 10) }
+            const run = (t - 2.5 - i * .03) % 1.1 / .55; if (run >= 0 && run < 1 && !day) { const e = q[floor(run * 24)]; box(e[0] - 3.5, e[1] - 3.5, 7, 7) } } })
+    points.forEach(([name, x, y, s, d], i) => { const u = t - start(i) - (i ? .36 : 0); if (u < 0 || p >= reach(d)) return
+        if (arrive(u / .3) > .3) { box(x - 5, y - 5, 10, 10); const k = floor(u * 22); tag(x, y - 5, name.slice(0, k) + '*'.repeat(max(0, name.length - k)), name.length, s, !i) } })
+    const h = seg(t, .6, .9); if (h > 0) { at(hx, hy, () => { arc(mix(110, 30, out(h)), 0, TAU, 3, arrive(h) * gone, p > .5 ? '#008fc2' : C); arc(mix(150, 48, out(h)), 0, TAU, 1.6, arrive(h) * gone, p > .5 ? '#0b0c0e' : W) }) }
+    const ready = points.filter((q, i) => t > 1.6 + i * .11).length, say = 'STARTING SERVICES'; if (t > .5 && p < DAWN[0]) { const k = floor((t - .5) * 22); text(say.slice(0, k) + '*'.repeat(max(0, say.length - k)), 112, 846, 22, 1, W, 'left'); text(('0' + ready).slice(-2) + ' / ' + points.length, 112, 880, 22, 1, C, 'left') }
 } },
 { id: 'boot', name: '開機序列', art: {}, draw(t, p, n) {
     // One thing leads to the next, from the middle outwards: a point, the ring, the mark, the lines to the sides, the panels, the title.
@@ -259,6 +257,7 @@ const splashes = [
 } }]
 // ---- when each part of a picture appears. The places come from scenes.js (made by theme/art/compose.py), the choreography is ours
 const STAGE = {
+    daylight([x, y, w, h], i) { return h === 73 ? ['bar', 0, y < 850 ? .8 : .845] : ['flick', 0, reach(Scenes.daylight.points[i][4])] },
     network([x, y, w]) { return w > 600 ? ['bar', 2.2, 0] : ['wipe', 2.6, 0] },
     target([x, y, w, h]) {
         if (w === 248) return ['flick', 1, .59]; if (h === 76) return ['bar', 1, [.67, .72, .77, .83][(y - 376) / 80]]
@@ -274,7 +273,7 @@ const STAGE = {
     reactor([x, y]) { return ['build', .95 + (y > 500 ? .5 : y > 300 ? .25 : 0), 0] }
 }
 const DONE = {}
-function scene(id) { if (!STAGE[id]) return Scenes[id]; if (!DONE[id]) DONE[id] = Object.assign({}, Scenes[id], { tiles: Scenes[id].tiles.map(q => [...q.slice(0, 4), ...STAGE[id](q)]) }); return DONE[id] }
+function scene(id) { if (!STAGE[id]) return Scenes[id]; if (!DONE[id]) DONE[id] = Object.assign({}, Scenes[id], { tiles: Scenes[id].tiles.map((q, i) => [...q.slice(0, 4), ...STAGE[id](q, i)]) }); return DONE[id] }
 // The ending: v goes 0..1 while the desktop is uncovered. cut() makes holes, rim() draws the edge of the opening.
 const cut = f => { c.save(); c.globalCompositeOperation = 'destination-out'; f(); c.restore() }
 const END = {
@@ -283,6 +282,7 @@ const END = {
 }
 // seconds a full play takes before its ending
 function length(id) { return find(id).length || 5 }
+function ending(id) { return find(id).ending || .9 }
 function find(id) { return splashes.find(s => s.id === id) || splashes[0] }
 // ---- for SplashView.qml: the layers of a picture, in the wallpaper's coordinates
 // 0..1 of a tile [x, y, w, h, effect, seconds, progress]; while the desktop is uncovered (end) they go out one by one
@@ -294,5 +294,5 @@ function draw(ctx, w, h, id, t, p, step, end) {
     const s = find(id), z = s.panels ? max(w / 1920, h / 1080) : max(w / 1600, h / 1000); c = ctx
     c.reset(); if (end >= 1) return
     if (s.art) { const z = max(w / 1920, h / 1080); c.translate(w / 2, h / 2); c.scale(z, z); c.translate(-960, -540); c.lineJoin = 'miter'; if (end > 0) c.globalAlpha = 0; else s.draw(t, p, max(3, min(5, step))); return }
-    c.fillStyle = K; c.fillRect(0, 0, w, h); c.translate(w / 2, h / 2); c.scale(z, z); c.lineJoin = 'miter'; s.draw(t, p, max(3, min(5, step))); if (end > 0) END[s.id](end)
+    c.fillStyle = s.ground || K; c.fillRect(0, 0, w, h); c.translate(w / 2, h / 2); c.scale(z, z); c.lineJoin = 'miter'; s.draw(t, p, max(3, min(5, step))); if (end > 0) END[s.id](end)
 }

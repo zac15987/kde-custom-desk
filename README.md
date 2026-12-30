@@ -1,6 +1,6 @@
 # kde-custom-desk
 
-自製的 KDE Plasma 桌面套件：可切換的面板外觀、15 種會動的啟動器圖示、5 款登入啟動畫面、3 張 4K 桌布，附一個用 Rust 寫的設定程式。目前有三款《Watch Dogs》風格的外觀，圖形都是自己重畫的，沒有使用遊戲的標誌或素材。
+自製的 KDE Plasma 桌面套件：可切換的面板外觀、15 種會動的啟動器圖示、6 款有音效的登入啟動畫面、9 張 4K 桌布，附一個用 Rust 寫的設定程式。目前有三款《Watch Dogs》風格的外觀，圖形都是自己重畫的，沒有使用遊戲的標誌或素材。
 
 ![三款面板：入侵網路、目標檔案、開機序列](docs/panels.png)
 
@@ -25,7 +25,7 @@ cd kde-custom-desk
 ## 使用
 
 ```fish
-custom-panel gui      # 開啟設定程式（應用程式選單裡叫「KDE 自訂面板」）
+custom-panel gui      # 開啟設定程式（應用程式選單裡叫「KDE Custom Desk」）
 custom-panel network  # 切換到「入侵網路」
 custom-panel target   # 切換到「目標檔案」
 custom-panel boot     # 切換到「開機序列」
@@ -49,11 +49,13 @@ custom-panel splash off           # 換回原本的啟動畫面
 custom-panel splash status        # 看目前是哪一款
 ```
 
-款式：`sequence` 幾何序列、`network` 入侵網路、`target` 目標檔案、`boot` 開機序列、`reactor` 反應爐。和面板分開設定，`custom-panel off` 不會動到它。
+**音效**：每款都有對應的音效，預設關閉。在「啟動畫面」分頁打開「音效」並調整音量，用「全螢幕試播」試聽。登入時要選「播完再進入桌面」才有聲音，而且需要 PipeWire（`pw-cat`）。音效全部由程式合成，沒有使用遊戲的音檔。
+
+款式：`sequence` 幾何序列、`network` 入侵網路、`target` 目標檔案、`daylight` 白晝城市（由暗轉亮）、`boot` 開機序列、`reactor` 反應爐。和面板分開設定，`custom-panel off` 不會動到它。
 
 ## 桌布
 
-三張 3840×2160 的桌布，在設定程式的「桌布」分頁選，可以分別用在桌面、鎖定畫面和登入畫面。
+九張 3840×2160 的桌布，在設定程式的「桌布」分頁選，可以分別用在桌面、鎖定畫面和登入畫面。
 
 ```fish
 custom-panel wallpaper target desktop     # 桌面，所有螢幕，立刻生效
@@ -64,7 +66,8 @@ custom-panel wallpaper off all            # 換回原本的（也可以只寫一
 custom-panel wallpaper status             # 看目前各用哪一張
 ```
 
-- 款式：`network`、`target`、`boot`。啟動畫面選同一款時，動畫的最後一格就是這張桌布，會直接接到桌面。
+- 和啟動畫面同一組圖：`network` 入侵網路、`target` 目標檔案、`daylight` 白晝城市（淺色）、`boot` 開機序列。啟動畫面選同一款時，動畫的最後一格就是這張桌布，會直接接到桌面。
+- 獨立的主題：`globe` 全球連線（從台灣出發）、`circuit` 電路核心、`corridor` 機房走道、`terrain` 等高線、`signal` 訊號山脊。
 - 登入畫面只支援 Plasma Login Manager（Plasma 6.6 起的登入程式），不支援 SDDM。
 
 ## 設定
@@ -82,6 +85,7 @@ custom-panel wallpaper status             # 看目前各用哪一張
 | `opacity` | 0.2～1 | 面板背景濃度 |
 | `fps`（共用） | 10～60 | 圖示每秒更新幾次 |
 | `battery_saver`（共用） | 開關 | 用電池時停止平時運轉，只留脈衝 |
+| `splash.sound`、`splash.volume`（共用） | 開關、0～1 | 啟動畫面的音效和音量，預設關閉 |
 
 CPU 用量（單一核心，實際桌面「目標檔案」量 14 秒）：平時運轉關閉 3.5%，開啟（每秒 30 格）7.5%。
 
@@ -97,8 +101,10 @@ CPU 用量（單一核心，實際桌面「目標檔案」量 14 秒）：平時
 | `theme/plasmoid/contents/ui/Preview.qml` | 設定程式上方的三款預覽，用面板自己的元件組成，從安裝位置載入 |
 | `theme/splash/` | 啟動畫面。`splash.js` 是畫法，`SplashClock.qml` 是時間軸，Plasma、播放器和設定程式共用 |
 | `src/player.rs`、`src/qml/Player.qml` | 「播完再進入」用的播放器 |
-| `theme/wallpapers/` | 三張 3840×2160 桌布 |
-| `theme/art/` | 產生桌布和啟動畫面圖層的程式。`render.sh` 約 40 秒重畫全部，需要 Blender、Pillow、numpy |
+| `theme/wallpapers/` | 九張 3840×2160 桌布 |
+| `theme/art/` | 產生桌布和啟動畫面圖層的程式。`render.sh` 約 4 分鐘重畫全部，需要 Blender、Pillow、numpy、pycairo。`extra.py` 畫獨立主題和白晝城市，`hall.py` 是機房的 3D 場景，`chicago.sh` 用 [watch-dogs-fanmade](https://github.com/zac15987/watch-dogs-fanmade) 的城市模型產生 `chicago/`：白天由 `chicago.py`（Blender）算圖，夜晚從網頁截圖（結果已收在專案裡，平常不用跑） |
+| `theme/sounds/` | 啟動畫面的音效，由 `theme/art/sounds.py` 合成（需要 numpy、ffmpeg，約 10 秒）。`src/sound.rs` 負責播放，做法和研究紀錄在 [docs/sound-study.md](docs/sound-study.md) |
+| `theme/splash/wave.frag` | 白晝城市的掃描波。改過要用 `qsb` 重新編譯成 `art/wave.qsb`：`/usr/lib/qt6/bin/qsb --glsl "100 es,120,150" --hlsl 50 --msl 12 -o theme/splash/art/wave.qsb theme/splash/wave.frag` |
 | `src/login.cpp` | 透過 KDE 的授權機制更換登入畫面的桌布 |
 
 ### 新增圖示
@@ -116,4 +122,4 @@ cargo test
 
 ## 授權
 
-[MIT](LICENSE)。這是愛好者作品，和 Ubisoft 沒有關係，也沒有得到授權或背書；《Watch Dogs》是 Ubisoft 的商標。
+[MIT](LICENSE)。這是愛好者作品，和 Ubisoft 沒有關係，也沒有得到授權或背書；《Watch Dogs》是 Ubisoft 的商標。`theme/art/land.json` 的海岸線來自 [Natural Earth](https://www.naturalearthdata.com/)（公有領域）。白晝城市的芝加哥建築資料 © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)，以 [ODbL](https://opendatacommons.org/licenses/odbl/) 授權。

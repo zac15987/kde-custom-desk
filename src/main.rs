@@ -1,6 +1,7 @@
 mod backend;
 mod player;
 mod settings;
+mod sound;
 
 unsafe extern "C" {
     /// login.cpp
@@ -26,7 +27,7 @@ fn main() {
         std::process::exit(unsafe { custom_panel_save_login(config.as_ptr(), image.as_ptr()) });
     }
     if !args.is_empty() {
-        eprintln!("custom-panel-config [--splash | --try-splash sequence|network|target|boot|reactor [full] | --save-login <image> <plasmalogin.conf]");
+        eprintln!("custom-panel-config [--splash | --try-splash sequence|network|target|daylight|boot|reactor [full] | --save-login <image> <plasmalogin.conf]");
         std::process::exit(2);
     }
     let mut app = QApplication::new();
@@ -58,4 +59,8 @@ fn play(options: player::Options) {
     if let Some(app) = app.as_mut() {
         app.exec();
     }
+    // the desktop is free from here on, only the last notes are left
+    drop(engine);
+    drop(app);
+    player::finish();
 }

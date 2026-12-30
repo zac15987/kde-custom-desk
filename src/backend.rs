@@ -20,7 +20,7 @@ pub mod ffi {
         #[qproperty(bool, busy)]
         #[qproperty(QString, message)]
         #[qproperty(bool, failed)]
-        /// "sequence", "network", "target", "boot", "reactor", "off", or empty while unknown
+        /// "sequence", "network", "target", "daylight", "boot", "reactor", "off", or empty while unknown
         #[qproperty(QString, splash)]
         /// the splash screen plays to its end before the desktop shows
         #[qproperty(bool, splash_full)]

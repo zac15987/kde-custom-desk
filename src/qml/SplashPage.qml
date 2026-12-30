@@ -8,12 +8,16 @@ import "splash.js" as Splash
 ColumnLayout {
     id: page
     required property var backend
+    required property var sound              // { sound, volume } from the settings
+    signal soundPicked(string key, var value)
+    signal trying()                          // about to play full screen: save first
     property bool shown: true                // on the visible tab of an active window
     property string pick: "sequence"
     property bool full: false
     readonly property bool using: backend.splash === pick && backend.splashFull === full
     readonly property var about: ({
-        sequence: "細白線圖形快速閃切：亂碼收斂成 Login，游標打出 Plasma，接著是 X 矩陣、故障橫條和疊加的圖形，底下的細進度條逐格充滿。",
+        sequence: "細白線圖形快速閃切：亂碼收斂成 Login，游標打出 Plasma，接著是 X 矩陣、故障橫條和疊加的圖形，背景全黑。",
+        daylight: "黑夜裡的線框城市，系統服務一個個連上線。青色的波從市中心掃過每條街，留下白天的城市，最後從外圍收回中心，揭開桌面。唯一由暗轉亮的一款。",
         network: "白色橫條劈開黑暗，留下一條光纜。從光纜接入後，訊號一個節點接一個節點佔領整張網，最後連成 PLASMA。",
         target: "掃描線把線框城市變成實體，準星逐棟比對，找到相符的才鎖定，接著打開檔案，一行行確認身分後放行。",
         boot: "從中心一點畫出標誌，訊號沿線傳到兩側，面板由上而下逐一組裝；之後全部跟著同一個節拍運轉。",
@@ -24,7 +28,7 @@ ColumnLayout {
 
     // start from what is really in use
     Connections { target: page.backend; function onSplashChanged() { if (page.backend.splash in page.about) page.choose(page.backend.splash) } function onSplashFullChanged() { page.full = page.backend.splashFull } }
-    SplashClock { id: timeline; demo: true; full: true; length: Splash.length(page.pick); running: page.shown; onFinished: rest.start() }
+    SplashClock { id: timeline; demo: true; full: true; length: Splash.length(page.pick); ending: Splash.ending(page.pick); running: page.shown; onFinished: rest.start() }
     Timer { id: rest; interval: 1200; onTriggered: timeline.restart() }
     SplashClock { id: small; demo: true; full: true; fps: 20; running: page.shown; length: Math.max(...Splash.splashes.map(s => Splash.length(s.id))); onFinished: restart() }
 
@@ -67,8 +71,14 @@ ColumnLayout {
             Controls.Label { text: page.about[page.pick]; wrapMode: Text.Wrap; Layout.fillWidth: true }
             Controls.Switch { text: "播完再進入桌面"; checked: page.full; onToggled: page.full = checked }
             Controls.Label { text: page.full ? "整段約 6～7 秒，最後揭開桌面。按任意鍵或點一下可以提早進入。" : "登入時桌面準備好就淡出，不等動畫播完。這裡的預覽和試播一律播到底。"; wrapMode: Text.Wrap; Layout.fillWidth: true; opacity: .75 }
+            RowLayout {
+                Controls.Switch { id: loud; text: "音效"; checked: page.sound.sound; onToggled: page.soundPicked("sound", checked) }
+                Controls.Slider { from: 0; to: 1; stepSize: .05; enabled: page.sound.sound; value: page.sound.volume; onMoved: page.soundPicked("volume", Math.round(value * 100) / 100); Accessible.name: "音效音量"; Layout.preferredWidth: Kirigami.Units.gridUnit * 9 }
+                Controls.Label { text: Math.round(page.sound.volume * 100) + "%"; enabled: page.sound.sound; Layout.preferredWidth: Kirigami.Units.gridUnit * 2.5 }
+                Controls.Label { text: page.full ? "音量另外受系統音量影響。用「全螢幕試播」可以試聽。" : "登入時要開「播完再進入桌面」才有聲音。"; elide: Text.ElideRight; Layout.fillWidth: true; opacity: .75 }
+            }
         }
-        Controls.Button { text: "全螢幕試播"; icon.name: "view-fullscreen"; onClicked: page.backend.trySplash(page.pick, true) }
+        Controls.Button { text: "全螢幕試播"; icon.name: "view-fullscreen"; onClicked: { page.trying(); page.backend.trySplash(page.pick, true) } }
         Controls.Button { text: "換回原本的"; icon.name: "edit-undo"; visible: page.backend.splash in page.about; enabled: !page.backend.busy; onClicked: page.backend.useSplash("off", false) }
         Controls.Button { text: page.using ? "使用中" : "套用"; icon.name: "dialog-ok-apply"; enabled: !page.using && !page.backend.busy; onClicked: page.backend.useSplash(page.pick, page.full) }
     }

@@ -23,11 +23,12 @@ Item {
         function test_full_waits_for_the_desktop() { run(8); compare(ck.leaving, -1); ck.ready = true; run(.1); verify(ck.leaving > 0) }
         function test_full_plays_to_the_end() { ck.ready = true; run(4.8); compare(ck.leaving, -1); run(.4); verify(ck.leaving > 0) }
         function test_pictures_fit_a_narrower_screen() {   // a 16:10 screen cuts 96 off both sides; only the lines that run off the edge may go there
-            for (const id of ["network", "target", "boot", "reactor"]) for (const q of Splash.scene(id).tiles) if (q[0] > 0) verify(q[0] >= 95 && q[0] + q[2] <= 1826, id + " " + q)
+            for (const id of ["network", "target", "daylight", "boot", "reactor"]) for (const q of Splash.scene(id).tiles) if (q[0] > 0) verify(q[0] >= 95 && q[0] + q[2] <= 1826, id + " " + q)
         }
         function test_every_part_appears() {
-            for (const id of ["network", "target", "boot", "reactor"]) Splash.scene(id).tiles.forEach((q, i) => { compare(Splash.shown(q, Splash.length(id), 1, 0, i), 1, id + " " + q); compare(Splash.shown(q, 6, 1, .9, i), 0) })
+            for (const id of ["network", "target", "daylight", "boot", "reactor"]) Splash.scene(id).tiles.forEach((q, i) => { compare(Splash.shown(q, Splash.length(id), 1, 0, i), 1, id + " " + q); compare(Splash.shown(q, 6, 1, .9, i), 0) })
         }
+        function test_wave_returns_to_the_middle() { let last = 2; for (let e = 0; e <= 1.001; e += .05) { const r = Splash.back(Math.min(1, e)); verify(r <= last); last = r } verify(Splash.back(0) > .49); verify(last < 0) }
         function test_skip() { ck.skip = true; run(1); compare(ck.leaving, -1); ck.ready = true; run(.1); verify(ck.leaving > 0) }
         function test_not_full_leaves_at_once() { ck.full = false; run(1); ck.ready = true; run(.7); verify(over.count > 0); verify(ck.time < 2) }
         function test_never_stays() { run(21.5); verify(over.count > 0) }

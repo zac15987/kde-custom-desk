@@ -3,7 +3,7 @@ import QtQuick
 Rectangle {
     id: root
     property int stage
-    color: "#050708"
+    color: "black"
     SplashClock { id: timeline; stage: root.stage }
     SplashView { anchors.fill: parent; clock: timeline; kind: "@KIND@" }
 }

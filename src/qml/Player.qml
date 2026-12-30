@@ -9,7 +9,8 @@ Item {
     Backend { id: backend }
     SplashClock {
         id: timeline
-        stage: player.stage; ready: player.ready; full: player.full; demo: player.trying; length: Splash.length(player.style)
+        stage: player.stage; ready: player.ready; full: player.full; demo: player.trying; length: Splash.length(player.style); ending: Splash.ending(player.style)
+        onTicked: player.follow(time, leaving, length)
         onFinished: Qt.quit()
     }
     Component.onCompleted: player.listen()
