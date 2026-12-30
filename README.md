@@ -15,6 +15,8 @@
 環境：Plasma 6.8、Wayland。需要 `cargo`、`python3`、Qt 6、Kirigami 和 KAuth（CachyOS 的 KDE 版已內建）。
 
 ```fish
+git clone https://github.com/zac15987/kde-custom-panel.git
+cd kde-custom-panel
 ./install.fish
 ```
 
@@ -111,3 +113,7 @@ cargo test
 ```
 
 更多運作方式和踩過的坑在 [docs/internals.md](docs/internals.md)。參考影片的逐格分析和動畫設計規律在 [docs/animation-study.md](docs/animation-study.md)。
+
+## 授權
+
+[MIT](LICENSE)。這是愛好者作品，和 Ubisoft 沒有關係，也沒有得到授權或背書；《Watch Dogs》是 Ubisoft 的商標。
