@@ -32,7 +32,7 @@ Kirigami.ApplicationWindow {
 
     Backend { id: backend; property bool known: false; onCurrentChanged: { if (!known && current in win.names) win.edit = current; known = true } }
     Timer { id: later; interval: 150; onTriggered: backend.save(JSON.stringify(win.cfg)) }
-    onClosing: saveNow()
+    onClosing: { saveNow(); livePage.saveNow() }
     Timer { interval: Math.max(3, win.t.pulse) * 1000; repeat: true; running: win.active && win.t.animate && win.t.pulse > 0; onTriggered: win.pulse() }
 
     component Head: Controls.Label { font.bold: true; Layout.topMargin: Kirigami.Units.largeSpacing }
@@ -62,6 +62,7 @@ Kirigami.ApplicationWindow {
             Controls.TabButton { text: "面板"; Accessible.onPressAction: tabs.currentIndex = 0 }
             Controls.TabButton { text: "啟動畫面"; Accessible.onPressAction: tabs.currentIndex = 1 }
             Controls.TabButton { text: "桌布"; Accessible.onPressAction: tabs.currentIndex = 2 }
+            Controls.TabButton { text: "動態桌布"; Accessible.onPressAction: tabs.currentIndex = 3 }
         }
         ColumnLayout {
             id: list
@@ -121,6 +122,7 @@ Kirigami.ApplicationWindow {
     readonly property bool wordy: draft.title.trim() !== cfg.words.title || draft.system.trim() !== cfg.words.system
     WallpaperPage { anchors.fill: parent; visible: tabs.currentIndex === 2; backend: backend
         draft: win.draft; found: backend.systemName(); changed: win.wordy; words: win.words; onTyped: (k, t) => win.type(k, t); onApplied: win.useWords() }
+    LivePage { id: livePage; anchors.fill: parent; visible: tabs.currentIndex === 3; shown: visible && win.active; backend: backend; words: win.words }
     SplashPage { anchors.fill: parent; visible: tabs.currentIndex === 1; shown: visible && win.active && !backend.trying; backend: backend
         draft: win.draft; found: backend.systemName(); changed: win.wordy; words: win.words; onTyped: (k, t) => win.type(k, t); onApplied: win.useWords()
         sound: win.cfg.splash; onSoundPicked: (k, v) => win.setSplash(k, v); onTrying: win.saveNow() }
@@ -203,7 +205,7 @@ Kirigami.ApplicationWindow {
             Controls.Label {
                 Layout.fillWidth: true; wrapMode: Text.Wrap; maximumLineCount: 3; elide: Text.ElideRight
                 color: backend.failed ? Kirigami.Theme.negativeTextColor : Kirigami.Theme.textColor
-                text: backend.message || (tabs.currentIndex === 1 ? "啟動畫面在登入時出現，套用後下次登入生效。" : tabs.currentIndex === 2 ? "先選一張，再決定用在哪裡。原本的桌布會記住，隨時可以換回來。" : win.live ? "調整會直接出現在面板上。" : "這款目前沒有使用，調整會先存起來，套用後生效。")
+                text: backend.message || (tabs.currentIndex === 1 ? "啟動畫面在登入時出現，套用後下次登入生效。" : tabs.currentIndex === 2 ? "先選一張，再決定用在哪裡。原本的桌布會記住，隨時可以換回來。" : tabs.currentIndex === 3 ? "調整會直接存起來，使用中的動態桌布立刻跟著變。和桌面右鍵的桌布設定是同一份。" : win.live ? "調整會直接出現在面板上。" : "這款目前沒有使用，調整會先存起來，套用後生效。")
             }
             Controls.BusyIndicator { running: backend.busy; visible: running; implicitHeight: Kirigami.Units.iconSizes.medium; implicitWidth: implicitHeight }
             Controls.Button { text: "還原原本的面板"; icon.name: "edit-undo"; visible: tabs.currentIndex === 0 && backend.current in win.names; enabled: !backend.busy; onClicked: undo.open() }

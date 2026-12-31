@@ -28,6 +28,8 @@ pub mod ffi {
         #[qproperty(bool, trying)]
         /// where our wallpapers are in use, as the JSON of `custom-panel wallpaper current`
         #[qproperty(QString, walls)]
+        /// the live wallpaper, as the JSON of `custom-panel live current`: { on, settings }
+        #[qproperty(QString, live)]
         type Backend = super::BackendRust;
 
         #[qinvokable]
@@ -46,6 +48,15 @@ pub mod ffi {
         /// style: "network", "target", "boot" or "off"; place: "desktop", "lock" or "login"
         #[qinvokable]
         fn use_wallpaper(self: Pin<&mut Backend>, style: &QString, place: &QString);
+        /// style: "network", "boot", "video", "web" or "off"; `json`: settings to write first
+        #[qinvokable]
+        fn use_live(self: Pin<&mut Backend>, style: &QString, json: &QString);
+        /// writes some settings of the live wallpaper; one in use follows at once
+        #[qinvokable]
+        fn write_live(self: Pin<&mut Backend>, json: &QString);
+        /// asks again: the desktop has its own page for the same settings
+        #[qinvokable]
+        fn read_live(self: Pin<&mut Backend>);
         /// full screen, right now, with these words
         #[qinvokable]
         fn try_splash(self: Pin<&mut Backend>, style: &QString, full: bool, words: &QString);
@@ -75,6 +86,7 @@ pub struct BackendRust {
     splash_full: bool,
     trying: bool,
     walls: QString,
+    live: QString,
     /// the config file could not be read: keep a copy before the first save replaces it
     unreadable: bool,
 }
@@ -222,8 +234,11 @@ impl ffi::Backend {
         self.say(if place == "login" { "等待輸入密碼…" } else { "正在更換桌布…" }, false);
         std::thread::spawn(move || {
             let done = custom_panel(&["wallpaper", &style, &place]);
-            let now = custom_panel(&["wallpaper", "current"]);
+            let (now, live) = (custom_panel(&["wallpaper", "current"]), custom_panel(&["live", "current"]));
             let _ = qt.queue(move |mut me| {
+                if let Ok(v) = live {
+                    me.as_mut().set_live(QString::from(&v));
+                }
                 if let Ok(v) = now {
                     me.as_mut().set_walls(QString::from(&v));
                 }
@@ -232,6 +247,51 @@ impl ffi::Backend {
                     Ok(text) => me.say(&text, false),
                     Err(e) => me.say(&e, true),
                 }
+            });
+        });
+    }
+
+    fn use_live(mut self: Pin<&mut Self>, style: &QString, json: &QString) {
+        self.as_mut().set_busy(true);
+        self.as_mut().say("正在更換桌布…", false);
+        let (qt, style, json) = (self.qt_thread(), style.to_string(), json.to_string());
+        std::thread::spawn(move || {
+            let done = if json == "{}" { Ok(String::new()) } else { custom_panel(&["live", "set-json", &json]) }.and_then(|_| custom_panel(&["live", &style]));
+            let (now, walls) = (custom_panel(&["live", "current"]), custom_panel(&["wallpaper", "current"]));
+            let _ = qt.queue(move |mut me| {
+                if let Ok(v) = now {
+                    me.as_mut().set_live(QString::from(&v));
+                }
+                if let Ok(v) = walls {
+                    me.as_mut().set_walls(QString::from(&v));
+                }
+                me.as_mut().set_busy(false);
+                match done {
+                    Ok(text) => me.say(&text, false),
+                    Err(e) => me.say(&e, true),
+                }
+            });
+        });
+    }
+
+    fn write_live(self: Pin<&mut Self>, json: &QString) {
+        let (qt, json) = (self.qt_thread(), json.to_string());
+        std::thread::spawn(move || {
+            let done = custom_panel(&["live", "set-json", &json]);
+            let _ = qt.queue(move |me| match done {
+                Ok(text) => me.say(&text, false),
+                Err(e) => me.say(&e, true),
+            });
+        });
+    }
+
+    fn read_live(self: Pin<&mut Self>) {
+        let qt = self.qt_thread();
+        std::thread::spawn(move || {
+            let now = custom_panel(&["live", "current"]);
+            let _ = qt.queue(move |mut me| match now {
+                Ok(v) => me.as_mut().set_live(QString::from(&v)),
+                Err(e) => me.say(&e, true),
             });
         });
     }

@@ -10,6 +10,7 @@ set out (mktemp -d)
 
 cargo build --release; or exit 1
 python3 theme/build.py $out; or exit 1
+theme/live-wallpaper/build.sh $out/plasma/wallpapers/local.customdesk.livewallpaper; or exit 1
 mkdir -p $share/{plasma,wallpapers,applications,icons/hicolor/scalable/apps} $bin
 cp -r $out/plasma/. $share/plasma/; or exit 1
 rm -r $out

@@ -82,8 +82,8 @@ ColumnLayout {
                 Layout.fillWidth: true; spacing: Kirigami.Units.largeSpacing
                 Kirigami.Icon { source: row.modelData.icon; Layout.preferredWidth: Kirigami.Units.iconSizes.smallMedium; Layout.preferredHeight: width }
                 Controls.Label { text: row.modelData.name; font.bold: true; Layout.preferredWidth: Kirigami.Units.gridUnit * 5 }
-                Controls.Label { text: row.now === "none" ? "這台電腦不是用 Plasma Login Manager，無法設定" : (row.now in page.names ? "目前：" + page.names[row.now] : "目前：其他桌布") + "。" + (row.old ? "文字還是舊的，請再按一次套用" : row.modelData.note); opacity: .8; elide: Text.ElideRight; Layout.fillWidth: true }
-                Controls.Button { text: "換回原本的"; icon.name: "edit-undo"; visible: row.now in page.names; enabled: !page.backend.busy; Accessible.name: row.modelData.name + "換回原本的"; onClicked: page.backend.useWallpaper("off", row.modelData.id) }
+                Controls.Label { text: row.now === "none" ? "這台電腦不是用 Plasma Login Manager，無法設定" : (row.now in page.names ? "目前：" + page.names[row.now] : row.now === "live" ? "目前：動態桌布" : "目前：其他桌布") + "。" + (row.old ? "文字還是舊的，請再按一次套用" : row.modelData.note); opacity: .8; elide: Text.ElideRight; Layout.fillWidth: true }
+                Controls.Button { text: "換回原本的"; icon.name: "edit-undo"; visible: row.now in page.names || row.now === "live"; enabled: !page.backend.busy; Accessible.name: row.modelData.name + "換回原本的"; onClicked: page.backend.useWallpaper("off", row.modelData.id) }
                 Controls.Button { text: row.now === page.pick && !row.old ? "使用中" : "套用"; icon.name: "dialog-ok-apply"; enabled: (row.now !== page.pick || row.old) && row.now !== "none" && !page.backend.busy; Layout.preferredWidth: Kirigami.Units.gridUnit * 5; Accessible.name: row.modelData.name + text; onClicked: page.backend.useWallpaper(page.pick, row.modelData.id) }
             }
         }

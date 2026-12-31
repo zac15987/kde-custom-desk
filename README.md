@@ -1,6 +1,6 @@
 # kde-custom-desk
 
-自製的 KDE Plasma 桌面套件：可切換的面板外觀、15 種會動的啟動器圖示、6 款有音效的登入啟動畫面、9 張 4K 桌布，附一個用 Rust 寫的設定程式。目前有三款《Watch Dogs》風格的外觀，圖形都是自己重畫的，沒有使用遊戲的標誌或素材。
+自製的 KDE Plasma 桌面套件：可切換的面板外觀、15 種會動的啟動器圖示、6 款有音效的登入啟動畫面、9 張 4K 桌布、會動的互動桌布，附一個用 Rust 寫的設定程式。目前有三款《Watch Dogs》風格的外觀，圖形都是自己重畫的，沒有使用遊戲的標誌或素材。
 
 ![三款面板：入侵網路、目標檔案、開機序列](docs/panels.png)
 
@@ -84,6 +84,25 @@ custom-panel wallpaper status             # 看目前各用哪一張
 - 獨立的主題：`globe` 全球連線（從台灣出發）、`circuit` 電路核心、`corridor` 機房走道、`terrain` 等高線、`signal` 訊號山脊。
 - 登入畫面只支援 Plasma Login Manager（Plasma 6.6 起的登入程式），不支援 SDDM。
 
+## 動態桌布
+
+桌面可以改用會動的桌布，在設定程式的「動態桌布」分頁選，有即時預覽。內容有四種：
+
+- 「入侵網路」「開機序列」：會跟著滑鼠反應，並隨機發生衝擊波、放電、斷電等事件。開機序列的六個面板是這台電腦的真實數值。
+- 影片：循環播放，可以有聲音。
+- 網頁：網址或本機的 HTML 檔，滑鼠和鍵盤都能用。可以隱藏頁首和頁尾、縮放或自動填滿螢幕，或用 CSS 選擇器隱藏其他部分。需要 `qt6-webengine`。
+
+```fish
+custom-panel live boot                # network、boot、video、web，所有螢幕，立刻生效
+custom-panel live set EventPace 20    # 改設定，項目用 status 看
+custom-panel live status
+custom-panel live off                 # 換回之前的桌布
+```
+
+- 有視窗最大化、全螢幕、鎖定畫面或使用電池時預設會暫停，每一項都可以改。
+- 設定存在 Plasma 裡，和桌面右鍵的桌布設定是同一份。想讓每個螢幕不同，用桌面右鍵的設定。
+- 開機序列會顯示正在執行的程式名稱，截圖或分享螢幕前可以在設定裡關掉。
+
 ## 設定
 
 三款面板各有一份設定，在設定程式裡調整會立刻出現在面板上，不用重新啟動。存在 `~/.config/custom-panel/config.json`，沒寫到或寫錯的項目用預設值（`theme/plasmoid/contents/defaults.json`）。
@@ -116,6 +135,7 @@ CPU 用量（單一核心，實際桌面「目標檔案」量 14 秒）：平時
 | `theme/plasmoid/contents/ui/Preview.qml` | 設定程式上方的三款預覽，用面板自己的元件組成，從安裝位置載入 |
 | `theme/splash/` | 啟動畫面。`splash.js` 是畫法，`SplashClock.qml` 是時間軸，Plasma、播放器和設定程式共用 |
 | `src/player.rs`、`src/qml/Player.qml` | 「播完再進入」用的播放器 |
+| `theme/live-wallpaper/` | 動態桌布的 Plasma 外掛，做法和測試方式在 [docs/live-wallpaper.md](docs/live-wallpaper.md) |
 | `theme/wallpapers/` | 九張 3840×2160 桌布 |
 | `theme/art/` | 產生桌布和啟動畫面圖層的程式。`render.sh` 約 5 分鐘重畫全部，需要 Blender、Pillow、numpy、pycairo。`extra.py` 畫獨立主題和白晝城市，`hall.py` 是機房的 3D 場景，`reactor.py` 是反應爐的 3D 模型，`chicago.sh` 用 [watch-dogs-fanmade](https://github.com/zac15987/watch-dogs-fanmade) 的城市模型產生 `chicago/`：白天由 `chicago.py`（Blender）算圖，夜晚從網頁截圖（結果已收在專案裡，平常不用跑） |
 | `theme/splash/lettering.js`、`Lettering.qml` | 畫可以自訂的文字，啟動畫面、預覽和桌布共用。標題字型 `art/title.ttf` 是 Open Sans 改名的子集（[OFL](theme/splash/art/title-OFL.txt)） |

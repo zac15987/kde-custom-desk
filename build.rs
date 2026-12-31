@@ -18,6 +18,7 @@ fn main() {
         "src/qml/splash.js",
         "src/qml/scenes.js",
         "src/qml/WallpaperPage.qml",
+        "src/qml/LivePage.qml",
     ]))
     .files(["src/backend.rs", "src/player.rs"])
     .qt_module("DBus")

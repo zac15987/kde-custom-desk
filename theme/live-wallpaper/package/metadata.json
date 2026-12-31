@@ -1,0 +1,14 @@
+{
+    "KPackageStructure": "Plasma/Wallpaper",
+    "KPlugin": {
+        "Authors": [{ "Name": "zac15987" }],
+        "Description": "Live wallpapers that answer to the mouse; also plays videos and web pages",
+        "Description[zh_TW]": "會跟滑鼠互動的動態桌布，也能播放影片和網頁",
+        "Icon": "preferences-desktop-wallpaper",
+        "Id": "local.customdesk.livewallpaper",
+        "License": "MIT",
+        "Name": "KDE Custom Desk Live",
+        "Name[zh_TW]": "KDE Custom Desk 動態桌布",
+        "Website": "https://github.com/zac15987/kde-custom-desk"
+    }
+}

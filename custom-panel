@@ -3,6 +3,8 @@
 custom-panel splash sequence|network|target|daylight|boot|reactor [full] | off | status
 custom-panel wallpaper network|target|boot|globe|daylight|circuit|corridor|terrain|signal|off desktop|lock|login|all
 custom-panel wallpaper status
+custom-panel live network|boot|video|web|off|status
+custom-panel live set 項目 值
 custom-panel words title 文字 | system 文字 | off | status
 
   network  切換到「入侵網路」
@@ -19,6 +21,10 @@ custom-panel words title 文字 | system 文字 | off | status
 
   wallpaper 款式 地方   把桌布用在 desktop（桌面）、lock（鎖定畫面）、login（登入畫面，會要求輸入密碼）或 all（全部）
   wallpaper off 地方    換回原本的桌布
+
+  live 內容             桌面改用動態桌布（所有螢幕）：入侵網路、開機序列、影片或網頁
+  live set 項目 值      改動態桌布的設定，例如 custom-panel live set EventPace 20。項目列在 custom-panel live status
+  live off              換回用動態桌布之前的桌布
 
   words title 文字      啟動畫面和桌布的大標題，例如 custom-panel words title ARCH
   words system 文字     小字裡的系統名稱，不設定就自動偵測
@@ -226,6 +232,7 @@ def wall_now(place):
     if place=='desktop':
         try: d=desktops()
         except Exception: return 'off'
+        if any(x['plugin']==LIVE for x in d): return 'live'
         used={wall_name(x['image']) if x['plugin']=='org.kde.image' else 'off' for x in d}
         return used.pop() if len(used)==1 else 'off'
     if place=='login' and not (GREETER.exists() and LOGINRC.exists()): return 'none'
@@ -251,6 +258,7 @@ def save_login(c,picture):
     if r.returncode: raise RuntimeError('登入畫面存檔失敗：'+(r.stderr.strip().splitlines() or ['原因不明'])[-1])
 
 def wall_apply(v,place,keep):
+    if place=='desktop' and wall_now(place)=='live': live_restore(keep)   # so that what is remembered as the original is a real one
     now,url=wall_now(place),'file://'+str(wall_file(v))
     if place=='desktop':
         d=desktops()
@@ -268,6 +276,7 @@ def wall_apply(v,place,keep):
     c.set(IMAGE,'Image',f'file:///var/lib/plasmalogin/wallpapers/{wall_file(v).name}'); save_login(c,str(wall_file(v)))
     if now=='off': keep['login']=old
 def wall_restore(place,keep):
+    if place=='desktop' and wall_now(place)=='live': return live_restore(keep)
     old=keep.get(place)
     if place=='desktop':
         d=desktops(); first=next(iter((old or {}).values()),{'plugin':'org.kde.image','image':''})
@@ -307,6 +316,7 @@ def words_sync():
     try:
         d=desktops(); todo={x['id']:{'plugin':x['plugin'],'image':'file://'+str(wall_file(v))} for x in d if (v:=wall_name(x['image'])) in LETTERED and not x['image'].endswith('/'+wall_file(v).name)}
         if todo: set_desktops(todo)
+        if any(x['plugin']==LIVE for x in d): live_write({'WordsStamp':str(time.time())})
         seen=True
     except Exception: seen=False   # no desktop to ask, for example while installing from a terminal
     if (v:=wall_name(wall_url('lock'))) in LETTERED and wall_old('lock'):
@@ -336,7 +346,7 @@ def words(a):
 def wallpaper(a):
     if a==['current']: print(json.dumps({**{p:wall_now(p) for p in PLACES},'old':[p for p in PLACES if wall_old(p)]})); return   # for the settings app
     if a==['status']:
-        for p,n in PLACES.items(): v=wall_now(p); print(f'{n}：'+{'off':'其他桌布','none':'這台沒有使用 Plasma Login Manager'}.get(v,PICTURES.get(v,'')))
+        for p,n in PLACES.items(): v=wall_now(p); print(f'{n}：'+{'off':'其他桌布','live':'動態桌布','none':'這台沒有使用 Plasma Login Manager'}.get(v,PICTURES.get(v,'')))
         return
     if len(a)<2 or a[0] not in (*PICTURES,'off') or any(p not in (*PLACES,'all') for p in a[1:]): sys.exit(__doc__)
     if a[0] in LETTERED:
@@ -357,7 +367,66 @@ def wallpaper(a):
         except Exception as e: print(e,file=sys.stderr); failed=True
     if failed: sys.exit(1)
 
+# 動態桌布：設定存在 Plasma 自己的設定檔，和桌面右鍵的設定頁是同一份
+LIVE='local.customdesk.livewallpaper'
+LIVES={'network':'入侵網路','boot':'開機序列','video':'影片','web':'網頁'}
+RULES=('OnFocused','OnMaximized','OnFullscreen','OnSound','OnLocked','OnBattery')
+LIMITS={'Fps':(10,165),'EventPace':(0,120),'Volume':(0,100),'WebZoom':(50,300)}
+def live_defaults():
+    import xml.etree.ElementTree as E
+    f=DATA/'plasma/wallpapers'/LIVE/'contents/config/main.xml'
+    if not f.exists(): raise RuntimeError('找不到動態桌布的檔案，請重跑 install.fish。')
+    kind={'Int':int,'Bool':lambda t:t=='true','String':str}; tag='{http://www.kde.org/standards/kcfg/1.0}'
+    return {e.get('name'):kind[e.get('type')](e.findtext(tag+'default') or '') for e in E.parse(f).iter(tag+'entry')}
+def live_value(k,x,base):
+    """A value of the right type, or an error. Text comes from the command line."""
+    t=type(base[k]) if k in base and k!='WordsStamp' else None
+    if t is bool and x in('true','false'): x=x=='true'
+    if t is int:
+        try: x=int(x)
+        except (TypeError,ValueError): pass
+    if type(x) is not t or k=='Content' and x not in LIVES or k in RULES and x not in('run','mute','pause','stop'): raise RuntimeError(f'動態桌布的設定不對：{k} = {x}')
+    return max(LIMITS[k][0],min(LIMITS[k][1],x)) if k in LIMITS else x
+def live_script(js): return plasma_script('const id=%s, group=["Wallpaper",id,"General"]; '%json.dumps(LIVE)+js)
+def live_write(values,on=False):
+    live_script('const v=%s; for (const d of desktops()) { d.currentConfigGroup=group; for (const k in v) d.writeConfig(k,v[k]); if (%s) d.wallpaperPlugin=id; d.reloadConfig() }'%(json.dumps(values),text(on)))
+def live_read():
+    """{on, settings}: the settings of the first desktop that shows it, or else of the first one"""
+    base=live_defaults()
+    r=json.loads(live_script('const b=%s; print(JSON.stringify(desktops().map(d=>{ const on=d.wallpaperPlugin==id; d.currentConfigGroup=group; const v={}; for (const k in b) v[k]=String(d.readConfig(k,b[k])); return {on:on,v:v} })))'%json.dumps(base)))
+    d=next((x for x in r if x['on']),r[0] if r else {'on':False,'v':{}}); own={}
+    for k,x in base.items():
+        try: own[k]=live_value(k,d['v'][k],base)
+        except (KeyError,RuntimeError): own[k]=x
+    own.pop('WordsStamp',None); return {'on':d['on'],'settings':own}
+def live_restore(keep):
+    old=keep.pop('live',None) or {}
+    plasma_script('const t=%s; for (const d of desktops()) if (d.wallpaperPlugin==%s) { d.wallpaperPlugin=t[d.id]||"org.kde.image"; d.reloadConfig() }'%(json.dumps(old),json.dumps(LIVE)))
+def live_wallpaper(a):
+    keep=json.loads(WALLS.read_text()) if WALLS.exists() else {}
+    try:
+        if a==['current']: print(json.dumps(live_read())); return   # for the settings app
+        if a==['status']:
+            now=live_read(); print('動態桌布：'+(LIVES[now['settings']['Content']] if now['on'] else '沒有使用')); print('\n'.join(f'  {k} = {text(x)}' for k,x in now['settings'].items())); return
+        if a==['off']:
+            if wall_now('desktop')!='live': print('目前沒有使用動態桌布，沒有變更。'); return
+            live_restore(keep); done='桌面已換回原本的桌布。'
+        elif len(a)==1 and a[0] in LIVES:
+            own=live_read()['settings']; need={'video':('VideoFile','影片檔'),'web':('WebAddress','網址')}.get(a[0])
+            if need and not own[need[0]]: raise RuntimeError(f'還沒選{need[1]}。')
+            d=desktops()
+            if not d: raise RuntimeError('Plasma 桌面還沒載入，桌布沒有變更。')
+            keep['live']={**keep.get('live',{}),**{str(x['id']):x['plugin'] for x in d if x['plugin']!=LIVE}}
+            live_write({'Content':a[0]},True); done=f'桌面已換成動態桌布「{LIVES[a[0]]}」。'
+        elif len(a)==3 and a[0]=='set' or len(a)==2 and a[0]=='set-json':   # set-json: for the settings app
+            base=live_defaults(); new=json.loads(a[1]) if a[0]=='set-json' else {a[1]:a[2]}
+            live_write({k:live_value(k,x,base) for k,x in new.items()}); print('已儲存'); return
+        else: sys.exit(__doc__)
+        STATE.mkdir(parents=True,exist_ok=True); WALLS.write_text(json.dumps(keep,ensure_ascii=False)); print(done)
+    except (RuntimeError,ValueError,subprocess.TimeoutExpired) as e: sys.exit(str(e))
+
 def main():
+    if sys.argv[1:2]==['live']: return live_wallpaper(sys.argv[2:])
     if sys.argv[1:2]==['splash']: return splash(sys.argv[2:])
     if sys.argv[1:2]==['wallpaper']: return wallpaper(sys.argv[2:])
     if sys.argv[1:2]==['words']: return words(sys.argv[2:])
