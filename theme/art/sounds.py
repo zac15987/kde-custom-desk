@@ -53,15 +53,69 @@ def hit(d=.5,f=320,lo=46,hi=190,sub=1.): # metal on top, a kick below, a crack a
 def suck(d,f0=300,f1=3000): u=T(d)/d; return voice(d,f0*(f1/f0)**(u**1.8),buzz=70,idx=1.4,sq=False)*u**2.2+comb(noise(d,500,13000),190)*u**3*.6
 def echo(m,t,x,db,pan,taps=3,gap=.082,fb=-9.5):       # a few quieter copies jumping from side to side
     for i in range(taps+1): m.add(t+i*gap,x,db+i*fb,pan=pan if i==0 else (-1)**i*.75)
-def master(m,name,lufs=-14,air=4.,room=1.1):
-    n=int(room*SR); rs=np.random.default_rng(3); ir=np.stack([band(rs.standard_normal(n),500,9000)*np.exp(-T(room)*6/room) for _ in'lr'],1); ir/=np.sqrt((ir**2).sum(0))
-    def space(x,w): N=len(x)+n; y=x+np.fft.irfft(np.fft.rfft(w,N,axis=0)*np.fft.rfft(ir,N,axis=0),N,axis=0)[:len(x)]*.5; return np.stack([shelf(band(y[:,k],36,15500),air,2200) for k in(0,1)],1)
+# --- the big sounds (docs/sound-study.md, third and fourth round)
+def iron(d,f,k=5.):                  # a heavy piece of metal is struck: many crooked partials, the low ones ring on
+    t=T(d); return sum(.8**i*np.sin(TAU*f*r*t+i*2.1)*np.exp(-t*k*(1+.55*i)) for i,r in enumerate((1,1.47,2.09,2.56,3.39,4.08,5.43,6.62)))*np.minimum(1,t/.0015)*.5
+# electricity (fourth round): a current is not a noise but a row of sparks, one per half wave of the mains. Slow they are single snaps, fast they are a buzz
+def arc(d,rate,k=260.,rough=.8,lo=350,hi=14000,seed=1):
+    """rate: sparks per second, a number or one value per sample. Every spark is a chirp that falls within a millisecond or two plus a puff of noise, no two equally strong"""
+    r=np.random.default_rng(seed); n=int(d*SR); q=np.cumsum(np.broadcast_to(np.asarray(rate,float),n))/SR; c=int(q[-1])+3
+    q=q+.16*np.interp(q,np.arange(c),r.standard_normal(c)); i=np.maximum.accumulate(np.clip(q.astype(int),0,c-1)); new=np.r_[True,np.diff(i)>0]; since=(np.arange(n)-np.maximum.accumulate(np.where(new,np.arange(n),0)))/SR
+    amp=np.exp(rough*r.standard_normal(c)-rough**2/2)[i]; top=(3500+6500*r.random(c))[i]; low=(260+500*r.random(c))[i]; w=1100.
+    x=np.sin(TAU*(low*since+(top-low)/w*(1-np.exp(-w*since))))*np.exp(-since*k)+r.standard_normal(n)*np.exp(-since*k*2.2)*.8
+    return np.tanh(band(x*amp*np.minimum(1,since/.00006+.2),lo,hi)*1.8)
+def flange(x,a,b,g=.8):              # the same sound a moment later, the moment growing from a to b ms: the stripes that sweep down behind an energy weapon
+    n=len(x); t=np.arange(n); return (x+g*np.interp(t-np.geomspace(a,b,n)*SR/1000,t,x,left=0))/(1+g*.5)
+def coil(d,f0,f1,fall,idx=(9,1.6),kidx=5.,hum=1.,off=9.):   # a magnet takes the current: the pitch drops like a stone and stays, the overtones close behind it. Switched off after `off` seconds it runs down
+    t=T(d); f=(f1+(f0-f1)*np.exp(-t*fall))*2**(-np.clip(t-off,0,9)*1.1); q=TAU*np.cumsum(f)/SR; k=idx[1]+(idx[0]-idx[1])*np.exp(-t*kidx); x=np.sin(q+k*np.sin(q*hum)+.5*k*np.sin(q*2.01)); return np.tanh(x*1.6)
+def zap(d,f0,f1,c,idx=2.): t=T(d); f=f1+(f0-f1)*np.exp(-t*c); q=TAU*np.cumsum(f)/SR; return np.sin(q+idx*np.sin(q*1.41)*np.exp(-t*c*.5))*np.minimum(1,t/.0004)
+def discharge(m,at,size=1.,hold=.75):
+    """A rail gun, not an explosion: no low noise anywhere. Contact, a sheaf of falling tones, the magnet, the arc that stands for `hold` seconds, then the current tears off and only sparks and a whine are left"""
+    d=hold+1.7*size; t=T(d); stay=np.minimum(1,np.exp(-(t-hold)*3.4/size)); wide=np.clip((t-.05)/.35,0,1)
+    m.add(at,zap(.03,12000,1800,160,3)*decay(.03,110),5); m.add(at,arc(.06,400,120,.3,900,15000,5)*decay(.06,45),4)                                             # contact
+    for i,(a,b,c,p) in enumerate(((9000,210,34,0),(6200,140,22,-.5),(4300,95,15,.5),(2600,70,9,0))): e=.55; m.add(at+.004*i,zap(e,a,b,c)*decay(e,7+i)*np.minimum(1,(e-T(e))*20),0-i*.8,pan=p,wet=.35)
+    rate=np.where(t<hold,120.,120*np.exp(-(t-hold)*2.4/size))                                                                                             # 60 Hz mains, two sparks per wave
+    for ch in(-1,1):
+        x=arc(d,rate,230,.75,420,13000,11)*.55+arc(d,rate,230,.9,420,13000,12+ch)*.75; x=flange(comb(x,241+ch*7,.55)*1.5,.35,7.5 if ch>0 else 6.2)
+        m.add(at+.008,x*stay*(.45+.55*wide),6,pan=ch*.85,wet=.3)
+        m.add(at+.01,coil(d,900,60*(1+ch*.004),16,(7,2.6),4,3,hold)*stay**1.5*(.6+.4*np.abs(np.sin(TAU*60*t))),0,pan=ch*.6,wet=.25)
+    m.add(at,coil(d,420,55,11,(3.,.7),5,1,hold)*np.minimum(1,np.exp(-(t-hold)*4/size))*np.minimum(1,t/.002),4)                                                            # the magnet: weight with a pitch
+    low=T(d-.16); m.add(at+.16,np.tanh(1.5*np.sin(TAU*np.cumsum(38+40*np.exp(-low*5))/SR))*np.minimum(1,low/.05)*np.minimum(1,np.exp(-(low-hold*.8)*3.6/size)),1)
+    e=T(d-.1); v=e/e[-1]
+    for ch in(-1,1): m.add(at+.1,np.sin(TAU*np.cumsum((3300+ch*17)*2**(-1.6*v**1.3))/SR+1.2*np.sin(TAU*120*e))*np.minimum(1,e/.1)*np.exp(-e*1.5/size),-15,pan=ch*.9,wet=.6)       # the capacitors, empty
+    r=np.random.default_rng(21)
+    for i in range(int(13*size)): o=.12*r.random(); x=arc(.05+o,60+300*r.random(),300,.6,900,14000,40+i)*decay(.05+o,14); m.add(at+hold+.12+1.35*size*r.random()**1.2,x,-7-9*i/13,pan=r.uniform(-1,1),wet=.45)     # last sparks jump somewhere in the room
+def field(m,at,rise=.54,shut=1.42):
+    """The counterpart of discharge(): nothing is fired, a magnetic field opens. It sings instead of crackling, it rises instead of falling, it is wide where the shot is narrow; then it closes to a point and locks"""
+    d=shut+.05; t=T(d); up=np.clip(t/rise,0,1); down=np.clip((t-rise)/(shut-rise),0,1); env=up**3*(1-down)**1.7*np.minimum(1,(d-t)*30); cut=.6+22*up**4*(1-down)**3      # cut: how many overtones are let through
+    spin=np.cumsum(7+20*up-22*down)/SR                                                                                                                      # it turns, faster and faster, then runs out
+    for ch in(-1,1):
+        x=0
+        for f,a in((55,1),(82.5,.8),(110,.8),(165,.7),(220,.55),(247.5,.35)):                                                                                   # stacked fifths: large and open, neither glad nor sad
+            q=TAU*np.cumsum(f*(1+ch*.0025)*2**(-.5*(1-up)**2))/SR; x=x+a*sum(np.sin(q*h+h*h+f*ch)*np.exp(-(h-1)/cut)/h**.35 for h in range(1,17) if f*h<9000)
+        m.add(at,np.tanh(x*.2)*env*(1-.45*(.5+.5*np.sin(TAU*spin+ch*1.2))),3,pan=ch*.95,wet=.5)
+        m.add(at,flange(band(R.standard_normal(len(t)),900,9000),5,.25,.9)/3*up**4*(1-down)**3,7,pan=ch,wet=.4)                                               # air is pushed past the ears: the stripes run up here, not down
+        for i,f in enumerate((1320,1980,2640,3960)): m.add(at+.1*i,holo(f*(1+ch*.002),d-.1*i)*(env[int(.1*i*SR):])[:int((d-.1*i)*SR)]*(.5+.5*np.sin(TAU*(3+i)*T(d-.1*i)+ch*1.5)),-11-i*2,pan=ch*(.9-.2*i),wet=.7)
+    b=T(1.); m.add(at+rise-.12,np.tanh(1.7*np.sin(TAU*np.cumsum(41+14*np.sin(np.pi*np.minimum(1,b/.5)))/SR))*np.minimum(1,b/.14)*np.exp(-np.maximum(0,b-.3)*5),0)                        # a soft push instead of a blow
+    m.add(at+shut,iron(1.1,82,5),1,wet=.4); m.add(at+shut,iron(.5,247,11),-3,wet=.3); m.add(at+shut,coil(.4,190,55,30,(2,.4),16)*decay(.4,8),0); m.add(at+shut+.07,iron(.4,330,14),-7,pan=.2,wet=.3)   # shut: two bolts
+    m.add(at+shut+.02,sum(np.sin(TAU*f*T(1.3)) for f in(55,110,165))/3*np.minimum(1,T(1.3)/.05)*decay(1.3,3),-7,wet=.5)
+def limit(z,top,look=.004,release=.09):    # louder without the crushed edge of tanh: the gain goes down just before a peak and comes back slowly
+    n=int(look*SR); need=np.minimum(1,top/np.maximum(np.abs(z).max(1),1e-9)); pad=np.r_[need,np.ones(n)]; g=np.lib.stride_tricks.sliding_window_view(pad,n+1).min(1); b=48; h=[]; c=1.; a=np.exp(-b/SR/release)
+    for v in np.minimum.reduceat(g,np.arange(0,len(g),b)): c=min(v,1-(1-c)*a); h.append(c)
+    h=np.array(h); h=np.minimum(h,np.r_[h[1:],1]); g=np.interp(np.arange(len(g)),np.arange(len(h))*b,h); return np.clip(z*np.minimum(g,1)[:,None],-top,top)
+def master(m,name,lufs=-14,air=4.,room=1.1,film=False,quiet=()):
+    n=int(room*SR); rs=np.random.default_rng(3); ir=np.stack([band(rs.standard_normal(n),*((90,5000) if film else (500,9000)))*np.exp(-T(room)*6/room) for _ in'lr'],1); ir/=np.sqrt((ir**2).sum(0))
+    def space(x,w): N=len(x)+n; y=x+np.fft.irfft(np.fft.rfft(w,N,axis=0)*np.fft.rfft(ir,N,axis=0),N,axis=0)[:len(x)]*.5; return np.stack([band(y[:,k],24,15000) if film else shelf(band(y[:,k],36,15500),air,2200) for k in(0,1)],1)
     parts=[space(*m.main),space(m.x,m.w)]
+    for a,b,db in quiet:   # the breath before a hit silences the room as well
+        i,j=int(a*SR),int(b*SR); e=np.ones(len(parts[0])); e[i:j]=10**(db/20*np.minimum(1,np.arange(j-i)/(.05*SR))); parts[0]=parts[0]*e[:,None]
+    if film: i=int((m.cut-.25)*SR); parts[0]=parts[0]*np.interp(np.arange(len(parts[0])),(i,i+int(.45*SR)),(1,.06))[:,None]     # both files sound at once here: the old one makes room
     def loud(z): p=subprocess.run(['ffmpeg','-f','f64le','-ar',str(SR),'-ac','2','-i','-','-af','ebur128','-f','null','-'],input=z.tobytes(),capture_output=True); return float(p.stderr.decode().rsplit('I:',1)[1].split()[0])
-    g=1.
-    for _ in range(9): z=np.tanh(sum(parts)*g)*.8; g*=10**((lufs-loud(z))/20*.9)
+    g=1.; top=.86 if film else .8
+    for _ in range(9): z=(limit(sum(parts)*g,top) if film else np.tanh(sum(parts)*g)*top); g*=10**((lufs-loud(z))/20*.9)
     for y,start,file in((parts[0],0,name),(parts[1],m.cut,name+'-end')):
-        y=np.tanh(y[int(start*SR):]*g)*.8; last=np.nonzero(abs(y).max(1)>.0008)[0][-1]; y=y[:last+1]; k=min(len(y),int(.03*SR)); y[-k:]*=np.linspace(1,0,k)[:,None]
+        y=limit(y[int(start*SR):]*g,top) if film else np.tanh(y[int(start*SR):]*g)*top; last=np.nonzero(abs(y).max(1)>.0008)[0][-1]; y=y[:last+1]; y=y[:int(2.95*SR)] if film and start else y; k=min(len(y),int((.6 if film else .03)*SR));   # the player waits 1.5 s after the windows are gone
+        y[-k:]*=np.linspace(1,0,k)[:,None]
         subprocess.run(['ffmpeg','-v','error','-y','-f','f64le','-ar',str(SR),'-ac','2','-i','-','-map_metadata','-1','-fflags','+bitexact','-flags:a','+bitexact','-c:a','libvorbis','-q:a','6',os.path.join(OUT,file+'.ogg')],input=y.tobytes(),check=True)
         print('%-14s %.2f s, peak %.1f dB'%(file,len(y)/SR,20*np.log10(abs(y).max())))
 
@@ -234,30 +288,32 @@ def boot():
     m.ending(L); settle(m,L,(1175,1480,2349)); master(m,'boot')
 
 def reactor():
-    """A machine being started: rings land, coils charge, clamps lock, one dark moment, ignition."""
-    L=5.8; m=Mix(7.6); G=gate; q=lambda v:(.27+v*.51)*L
-    for i in range(6):                                          # rings fall into place, each one smaller and higher
-        at=.12+i*.13; f=196*1.26**i; m.add(at,voice(.3,f*2.2*2**(-T(.3)/.3*1.1),buzz=50,idx=1.6,sq=False)*(T(.3)/.3)**1.6,-10,pan=(-.5,.5)[i%2]); m.add(at+.3,G(hit(.13,f,60-i*2,190,1-i*.1)),-2-i*.5,pan=(-.3,.3)[i%2]); m.add(at+.3,G(glass(f*4,.12,18)),-11,pan=(-.3,.3)[i%2])
-    for i,at in enumerate((.95,1.2,1.45)):                      # control panels, both sides at once
-        for p in(-.8,.8): m.add(at,G(voice(.1,[587,698,880][i],buzz=70+p*9,idx=1.7)),-12,pan=p); m.add(at+.42,G(warble(.05,[1760,2093,2637][i],[2637,3136,3951][i],33)),-15,pan=p)
-    for i in range(3): m.add(1+i*.16,G(voice(.12,330*1.26**i,buzz=45,idx=2.2)),-10)                                             # the blades wake
-    # the charge: a turbine that only ever goes up. The buzz rises with it
-    d=q(1)-1.55; t=T(d); v=t/d; f=58*2**(v**1.3*2.); b=np.cumsum(22+70*v**1.6)/SR; env=np.minimum(1,t*3)*(.35+.65*v)
-    for ch in(0,1):
-        x=np.tanh(sum(.72**i*np.sin(TAU*np.cumsum(f)/SR*r*(1+ch*.004)+1.7*(1+.3*i)*np.sin(TAU*b)+i) for i,r in enumerate((1,2,3.02,4.97,7.1,10.3)))*1.1)*env; z=np.zeros((len(t),2)); z[:,ch]=x; m.add(1.55,z,-7)
-    m.add(1.55,voice(d,523*2**(v**1.5*2.2),buzz=76,idx=1.2,sq=False)*v**1.4,-12)
-    for i in range(12): at=q(i/12.5); m.add(at,G(voice(.05,440*2**(i/6),buzz=84,idx=1.8)),-9,pan=.8*np.sin(i*TAU/12)); m.add(at,G(hit(.06,300+i*20,80,160,.6)),-10,pan=.8*np.sin(i*TAU/12))
-    for i in range(4):                                          # four clamps, heavy
-        at=q(.27+i*.22); m.add(at-.07,G(comb(noise(.07,900,12000),140)*T(.07)/.07),-6,pan=(-.6,.6)[i%2]); m.add(at,hit(.3,175*1.12**i,46,230,1.1),0,pan=(-.25,.25)[i%2]); m.add(at,G(voice(.05,233,buzz=130,idx=3)),-7,pan=(-.5,.5)[i%2])
-    # everything drops out, then it catches
-    F=.8*L; m.add(F-.1,G(voice(.02,3136,buzz=100)),-14); m.add(F,suck(.16,300,1800),-8); m.add(F+.1,hit(1.5,196,34,260,1.4),4,wet=.2); m.add(F+.1,hit(.4,880,60,320,.3),-6,wet=.4)
-    u=T(1.7)/1.7; e=np.minimum(1,u*60)*(1-u)**1.4; m.add(F,np.stack([(comb(noise(1.7,250,14000),f)*1.1+voice(1.7,f*(2+3*u**.6),buzz=41,idx=2.2,sq=False)*.6)*e for f in(98,104)],1),0,wet=.35)
-    D=T(2.2); s=np.clip(D/.35,0,1)*np.clip((2.2-D)/.9,0,1); pulse=.75+.25*np.sin(TAU*3.2/TAU*D)
-    for f,g in((98,-12),(196,-14),(294,-17),(587,-20),(880,-23)): m.add(F+.1,np.stack([holo(f*(1+k),2.2) for k in(-.002,.002)],1)*(s*pulse)[:,None],g,wet=.35)
-    for i,f in enumerate((1175,1760)): echo(m,F+.45+i*.09,G(voice(.075,f,buzz=80)),-8,(-.4,.4)[i])                               # ONLINE
-    # the core floods everything (the light is at its highest .54 s in), then the light sinks back and leaves the desktop
-    m.ending(L); m.add(L,suck(.54,140,2200),-3,wet=.3); d=1.15; v=T(d)/d; e=np.minimum(1,v*20)*(1-v)**2.2
-    m.add(L+.5,np.stack([(comb(band(noise(d,120,9000),120,5000),f)+voice(d,f*2*(1.6-.6*v),buzz=41,idx=1.6,sq=False)*.45)*e for f in(73,78)],1),1,wet=.6); m.add(L+.5,hit(1.1,98,30,170,1.5),3,wet=.25); master(m,'reactor')
+    """An electromagnetic gun being loaded: rings of iron land, capacitors charge spark by spark, locks close, nothing, discharge. See arc() and discharge()."""
+    L=5.8; m=Mix(9.4); q=lambda v:(.27+v*.51)*L; F=.8*L
+    for i in range(5):                                          # the rings are caught by magnets: a hum rushing up, iron on iron, a spark
+        at=.08+i*.15; f=62*1.27**i; side=(-.45,.45)[i%2]; w=T(.5)/.5
+        m.add(at,np.sin(TAU*np.cumsum(70*1.2**i*2**(w**2*2))/SR+2.5*w*np.sin(TAU*120*T(.5)))*w**2.5*np.minimum(1,(1-w)*30),-10,pan=side)
+        m.add(at+.5,iron(1.3,f*1.5,5),-4,pan=side*.6,wet=.35); m.add(at+.5,coil(.3,300-i*12,58,26,(4,.6),14)*decay(.3,10),-4); m.add(at+.5,arc(.09,190,300,.5,900,14000,60+i)*decay(.09,30),-6,pan=side,wet=.3)
+    for i,at in enumerate((.95,1.2,1.45)):                      # control panels: small, at both sides
+        for p in(-.8,.8): m.add(at+.3,gate(voice(.07,[587,698,880][i],buzz=70+p*9,idx=1.7)),-16,pan=p)
+    # the charge. All lines rise together, like a transformer driven far beyond its plate; the sparks start one by one and run together into a buzz
+    d=F-.05-1.3; t=T(d); v=t/d; env=np.minimum(1,t*2)*(.35+.65*v**1.3); f=55*2**(v**1.5*2)
+    for ch in(-1,1):
+        x=sum(np.sin(TAU*np.cumsum(f*h*(1+ch*.002))/SR+h*h+.8*np.sin(TAU*60*t+h))/h**.7 for h in(1,2,3,4,6,7,9,11,14,18)); m.add(1.3,np.tanh(x*.7)*env,-10,pan=ch*.7,wet=.2)
+        m.add(1.3,arc(d,3+117*v**2.6,230,.7,500,13000,70+ch)*(.45+.55*v)*np.minimum(1,t*3),-5,pan=ch*.85,wet=.3)
+        m.add(1.3,np.sin(TAU*np.cumsum(420*2**(v**1.25*3.5)*(1+ch*.003))/SR+.9*np.sin(TAU*120*t))*v**1.4,-17,pan=ch*.5,wet=.35)                                             # capacitor whine, up to 4.7 kHz
+    for i in range(12): at=q(i/12.5); p=.7*np.sin((i+.5)*TAU/12); m.add(at,coil(.16,520*2**(i/16),90,45,(5,.8),25)*decay(.16,17),-5,pan=p*.6); m.add(at,arc(.1,240,260,.5,800,14000,80+i)*decay(.1,26),-3,pan=p,wet=.3)   # each coil takes its load
+    for i in range(4):                                          # four locks, heavier
+        at=q(.27+i*.22); m.add(at,iron(.9,111*1.1**i,6),-3,pan=(-.4,.4)[i%2],wet=.35); m.add(at,coil(.35,260,52,20,(4,.6),12)*decay(.35,7),-2)
+    # a chirp runs up out of hearing, a tenth of a second of nothing, then the shot
+    for i,(a,b) in enumerate(((500,5200),(760,8200),(1150,12500))): w=T(.3)/.3; m.add(F-.32,np.sin(TAU*np.cumsum(a*(b/a)**(w**1.5))/SR+1.5*np.sin(TAU*120*T(.3)))*w**1.5*np.minimum(1,(1-w)*60),-9-i*2,pan=(0,-.6,.6)[i],wet=.1)
+    B=F+.1; discharge(m,B,.8,.62)
+    D=T(L+1.2-F-.6); s_=np.minimum(1,D/.4)*np.minimum(1,(D[-1]-D)/.5)
+    for ch in(-1,1): m.add(F+.6,sum(np.sin(TAU*60*h*D*(1+ch*.001)+h*h)/h**.8 for h in(1,2,3,4,6,8,10))*s_*(.8+.2*np.sin(D*3.2)),-25,pan=ch*.6,wet=.2)                 # it runs: mains hum
+    m.add(F+.72,gate(voice(.08,880,buzz=80)),-14,pan=.4)
+    # the core floods everything: the swell belongs to the picture, the light is at its highest .54 s in. Then it sinks back and leaves the desktop
+    n=int(B*SR); g=10**(np.interp(np.arange(n)/SR,(0,1.4,F),(-10,-10,-7.5))/20)[:,None]; m.x[:n]*=g; m.w[:n]*=g                                            # loud is a difference: everything before the shot stays below it
+    m.ending(L); field(m,L); master(m,'reactor',lufs=-9,room=1.8,film=True,quiet=((F-.03,B-.004,-34),))
 
 ALL={f.__name__:f for f in(sequence,network,target,daylight,boot,reactor)}
 if __name__=='__main__':
