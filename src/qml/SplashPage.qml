@@ -27,7 +27,7 @@ ColumnLayout {
         network: "白色橫條劈開黑暗，留下一條光纜。從光纜接入後，訊號一個節點接一個節點佔領整張網，最後連成標題。",
         target: "掃描線把線框城市變成實體，準星逐棟比對，找到相符的才鎖定，接著打開檔案，一行行確認身分後放行。",
         boot: "從中心一點畫出標誌，訊號沿線傳到兩側，面板由上而下逐一組裝；之後全部跟著同一個節拍運轉。",
-        reactor: "圓環逐層就位，控制面板接上管線供電，線圈一格格充能、卡榫鎖定，最後爐心點火並穩定運轉。" })
+        reactor: "金屬圓環逐層降下就位，線圈一格格充能，光真的照亮周圍的金屬；爐心點火時強光淹沒鏡頭，最後光收回中心，露出桌面。" })
     function art(id) { return backend.dataDir() + "/plasma/look-and-feel/local.custompanel.splash." + id + "/contents/splash/art/" }
     function choose(id) { pick = id; timeline.restart() }
     spacing: Kirigami.Units.largeSpacing

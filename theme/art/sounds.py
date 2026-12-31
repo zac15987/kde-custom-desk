@@ -235,7 +235,7 @@ def boot():
 
 def reactor():
     """A machine being started: rings land, coils charge, clamps lock, one dark moment, ignition."""
-    L=5.8; m=Mix(7.2); G=gate; q=lambda v:(.27+v*.51)*L
+    L=5.8; m=Mix(7.6); G=gate; q=lambda v:(.27+v*.51)*L
     for i in range(6):                                          # rings fall into place, each one smaller and higher
         at=.12+i*.13; f=196*1.26**i; m.add(at,voice(.3,f*2.2*2**(-T(.3)/.3*1.1),buzz=50,idx=1.6,sq=False)*(T(.3)/.3)**1.6,-10,pan=(-.5,.5)[i%2]); m.add(at+.3,G(hit(.13,f,60-i*2,190,1-i*.1)),-2-i*.5,pan=(-.3,.3)[i%2]); m.add(at+.3,G(glass(f*4,.12,18)),-11,pan=(-.3,.3)[i%2])
     for i,at in enumerate((.95,1.2,1.45)):                      # control panels, both sides at once
@@ -250,14 +250,14 @@ def reactor():
     for i in range(4):                                          # four clamps, heavy
         at=q(.27+i*.22); m.add(at-.07,G(comb(noise(.07,900,12000),140)*T(.07)/.07),-6,pan=(-.6,.6)[i%2]); m.add(at,hit(.3,175*1.12**i,46,230,1.1),0,pan=(-.25,.25)[i%2]); m.add(at,G(voice(.05,233,buzz=130,idx=3)),-7,pan=(-.5,.5)[i%2])
     # everything drops out, then it catches
-    F=.8*L; m.add(F-.1,G(voice(.02,3136,buzz=100)),-14); m.add(F,hit(1.5,196,34,260,1.4),4,wet=.15); m.add(F,hit(.4,880,60,320,.3),-2,wet=.3)
+    F=.8*L; m.add(F-.1,G(voice(.02,3136,buzz=100)),-14); m.add(F,suck(.16,300,1800),-8); m.add(F+.1,hit(1.5,196,34,260,1.4),4,wet=.2); m.add(F+.1,hit(.4,880,60,320,.3),-6,wet=.4)
     u=T(1.7)/1.7; e=np.minimum(1,u*60)*(1-u)**1.4; m.add(F,np.stack([(comb(noise(1.7,250,14000),f)*1.1+voice(1.7,f*(2+3*u**.6),buzz=41,idx=2.2,sq=False)*.6)*e for f in(98,104)],1),0,wet=.35)
     D=T(2.2); s=np.clip(D/.35,0,1)*np.clip((2.2-D)/.9,0,1); pulse=.75+.25*np.sin(TAU*3.2/TAU*D)
     for f,g in((98,-12),(196,-14),(294,-17),(587,-20),(880,-23)): m.add(F+.1,np.stack([holo(f*(1+k),2.2) for k in(-.002,.002)],1)*(s*pulse)[:,None],g,wet=.35)
     for i,f in enumerate((1175,1760)): echo(m,F+.45+i*.09,G(voice(.075,f,buzz=80)),-8,(-.4,.4)[i])                               # ONLINE
-    # the core opens onto the desktop
-    m.ending(L); d=.95; v=T(d)/d; e=np.minimum(1,v*14)*(1-v)**1.6
-    m.add(L,np.stack([(comb(noise(d,350,14000),f)*.9+voice(d,f*2*(1+2.4*v),buzz=52,idx=1.8,sq=False)*.6)*e for f in(147,156)],1),0,wet=.4); m.add(L,hit(.6,294,42,190,1.1),0); echo(m,L+.1,G(voice(.07,2349,buzz=80)),-11,0,3); master(m,'reactor')
+    # the core floods everything (the light is at its highest .54 s in), then the light sinks back and leaves the desktop
+    m.ending(L); m.add(L,suck(.54,140,2200),-3,wet=.3); d=1.15; v=T(d)/d; e=np.minimum(1,v*20)*(1-v)**2.2
+    m.add(L+.5,np.stack([(comb(band(noise(d,120,9000),120,5000),f)+voice(d,f*2*(1.6-.6*v),buzz=41,idx=1.6,sq=False)*.45)*e for f in(73,78)],1),1,wet=.6); m.add(L+.5,hit(1.1,98,30,170,1.5),3,wet=.25); master(m,'reactor')
 
 ALL={f.__name__:f for f in(sequence,network,target,daylight,boot,reactor)}
 if __name__=='__main__':
