@@ -1,11 +1,13 @@
 import QtQuick
 import QtQuick.Window
 import "splash.js" as Splash
+import "lettering.js" as Letters
 // Draws one splash screen at the moment its clock shows. From back to front: the wallpaper's picture, moving light on a canvas, the lettering in tiles.
 Item {
     id: view
     required property string kind
     required property SplashClock clock
+    property var words: ({})                     // { title, system }, see lettering.js
     property url art: Qt.resolvedUrl("art/")     // the folder with the layers
     // The canvas is painted by the CPU, so a 4K screen would stutter: draw at most this many pixels across (thin lines are cheap) and let the GPU enlarge it
     property int sharpness: kind === "reactor" ? 1440 : 1920
@@ -19,6 +21,7 @@ Item {
     signal painted()
     opacity: clock.fade; clip: true
     onKindChanged: canvas.requestPaint()
+    onWordsChanged: canvas.requestPaint()
     Connections { target: view.clock; function onTicked() { canvas.requestPaint() } }
 
     // a layer covers the sheet the wallpaper is drawn on, 1920 x 1080
@@ -80,7 +83,7 @@ Item {
         scale: view.zoom; transformOrigin: Item.TopLeft; smooth: true
         // not Threaded: that queues frames, so a busy machine shows ever older ones and the ending is never seen
         renderStrategy: Canvas.Cooperative
-        onPaint: Splash.draw(getContext("2d"), width, height, view.kind, view.clock.time, view.clock.progress, view.clock.step, view.clock.end)
+        onPaint: Splash.draw(getContext("2d"), width, height, view.kind, view.clock.time, view.clock.progress, view.clock.step, view.clock.end, view.words)
         onPainted: view.painted()
     }
     Sheet {
@@ -94,19 +97,22 @@ Item {
                         id: tile
                         required property var modelData
                         required property int index
+                        readonly property string part: Letters.of(view.kind, modelData)    // the words in here that people can change
+                        readonly property var q: part && part !== "profile" && said.item ? said.item.box : modelData
                         readonly property string fx: modelData[4]
                         readonly property real k: Splash.shown(modelData, view.t, view.clock.progress, view.clock.end, index)
                         readonly property real eased: 1 - Math.pow(1 - k, 3)
-                        x: modelData[0]; y: modelData[1]; height: fx === "build" ? 28 + (modelData[3] - 28) * Math.max(0, (k - .4) / .6) : modelData[3]
-                        width: modelData[2] * (fx === "wipe" || fx === "slide" ? eased : fx === "build" ? Math.min(1, k / .35) : 1)
+                        x: q[0]; y: q[1]; height: fx === "build" ? 28 + (q[3] - 28) * Math.max(0, (k - .4) / .6) : q[3]
+                        width: q[2] * (fx === "wipe" || fx === "slide" ? eased : fx === "build" ? Math.min(1, k / .35) : 1)
                         visible: k > 0; clip: true; opacity: Splash.blink(modelData, k, view.t)
                         // "bar": a white block runs across and leaves the title behind
-                        Item { visible: tile.fx === "bar"; width: tile.modelData[2] * Math.max(0, (tile.k - .45) / .55); height: tile.height; clip: true
-                            Layer { x: -tile.x; y: -tile.y; source: tile.fx === "bar" ? view.art + view.kind + "-ink.png" : "" } }
+                        Item { width: tile.fx === "bar" ? tile.q[2] * Math.max(0, (tile.k - .45) / .55) : tile.width; height: tile.height; clip: tile.fx === "bar"
+                            Layer { x: -tile.x; y: -tile.y; source: view.art + view.kind + "-ink.png" }
+                            Loader { id: said; active: !!tile.part; x: -tile.x; y: -tile.y
+                                sourceComponent: Lettering { kind: view.kind; part: tile.part; words: view.words; art: view.art; detail: Math.max(.25, Math.min(2, view.width * Screen.devicePixelRatio / 1920)) } } }
                         Rectangle { visible: tile.fx === "bar" && tile.k < 1; y: tile.height > 180 ? 20 : tile.height > 112 ? 12 : 0; height: tile.height > 180 ? 140 : Math.min(112, tile.height); color: "white"
-                            x: tile.modelData[2] * Math.max(0, (tile.k - .45) / .55); width: tile.modelData[2] * Math.min(1, tile.k / .4) - x }
+                            x: tile.q[2] * Math.max(0, (tile.k - .45) / .55); width: tile.q[2] * Math.min(1, tile.k / .4) - x }
                         // "build": the edge of the falling blind glows
-                        Layer { visible: tile.fx !== "bar"; x: -tile.x; y: -tile.y; source: view.art + view.kind + "-ink.png" }
                         Rectangle { visible: tile.fx === "build" && tile.k > .4 && tile.k < 1; x: 6; width: tile.width - 12; height: 3; y: tile.height - 3; color: "#12c8f4" }
                     }
                 }

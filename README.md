@@ -53,6 +53,20 @@ custom-panel splash status        # 看目前是哪一款
 
 款式：`sequence` 幾何序列、`network` 入侵網路、`target` 目標檔案、`daylight` 白晝城市（由暗轉亮）、`boot` 開機序列、`reactor` 反應爐。和面板分開設定，`custom-panel off` 不會動到它。
 
+## 自訂文字
+
+啟動畫面和桌布上的大標題（原本是 PLASMA 或 CACHYOS）和系統名稱都可以改。在「啟動畫面」或「桌布」分頁輸入，預覽會立刻更新，按「套用文字」才寫進檔案。也可以用指令：
+
+```sh
+custom-panel words title ARCH      # 大標題，最多 16 個字
+custom-panel words system Arch     # 小字裡的系統名稱，不設定就自動偵測
+custom-panel words off             # 兩個都改回預設
+custom-panel words status          # 看目前的文字
+```
+
+- 有標題的是幾何序列、入侵網路和開機序列；目標檔案只有系統名稱。其他款沒有這些字。
+- 使用中的桌面和鎖定畫面會一起更新。登入畫面需要密碼，要在「桌布」分頁再按一次「套用」。
+
 ## 桌布
 
 九張 3840×2160 的桌布，在設定程式的「桌布」分頁選，可以分別用在桌面、鎖定畫面和登入畫面。
@@ -85,6 +99,7 @@ custom-panel wallpaper status             # 看目前各用哪一張
 | `opacity` | 0.2～1 | 面板背景濃度 |
 | `fps`（共用） | 10～60 | 圖示每秒更新幾次 |
 | `battery_saver`（共用） | 開關 | 用電池時停止平時運轉，只留脈衝 |
+| `words.title`、`words.system`（共用） | 最多 16、20 個字 | 啟動畫面和桌布的標題、系統名稱，空白就用預設 |
 | `splash.sound`、`splash.volume`（共用） | 開關、0～1 | 啟動畫面的音效和音量，預設關閉 |
 
 CPU 用量（單一核心，實際桌面「目標檔案」量 14 秒）：平時運轉關閉 3.5%，開啟（每秒 30 格）7.5%。
@@ -103,6 +118,7 @@ CPU 用量（單一核心，實際桌面「目標檔案」量 14 秒）：平時
 | `src/player.rs`、`src/qml/Player.qml` | 「播完再進入」用的播放器 |
 | `theme/wallpapers/` | 九張 3840×2160 桌布 |
 | `theme/art/` | 產生桌布和啟動畫面圖層的程式。`render.sh` 約 4 分鐘重畫全部，需要 Blender、Pillow、numpy、pycairo。`extra.py` 畫獨立主題和白晝城市，`hall.py` 是機房的 3D 場景，`chicago.sh` 用 [watch-dogs-fanmade](https://github.com/zac15987/watch-dogs-fanmade) 的城市模型產生 `chicago/`：白天由 `chicago.py`（Blender）算圖，夜晚從網頁截圖（結果已收在專案裡，平常不用跑） |
+| `theme/splash/lettering.js`、`Lettering.qml` | 畫可以自訂的文字，啟動畫面、預覽和桌布共用。標題字型 `art/title.ttf` 是 Open Sans 改名的子集（[OFL](theme/splash/art/title-OFL.txt)） |
 | `theme/sounds/` | 啟動畫面的音效，由 `theme/art/sounds.py` 合成（需要 numpy、ffmpeg，約 10 秒）。`src/sound.rs` 負責播放，做法和研究紀錄在 [docs/sound-study.md](docs/sound-study.md) |
 | `theme/splash/wave.frag` | 白晝城市的掃描波。改過要用 `qsb` 重新編譯成 `art/wave.qsb`：`/usr/lib/qt6/bin/qsb --glsl "100 es,120,150" --hlsl 50 --msl 12 -o theme/splash/art/wave.qsb theme/splash/wave.frag` |
 | `src/login.cpp` | 透過 KDE 的授權機制更換登入畫面的桌布 |

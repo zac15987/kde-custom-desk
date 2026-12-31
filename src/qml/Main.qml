@@ -14,6 +14,10 @@ Kirigami.ApplicationWindow {
     property var cfg: JSON.parse(backend.load())
     property string edit: "network"
     readonly property var t: cfg.themes[edit]
+    property var draft: cfg.words            // words being typed, saved with the button
+    readonly property var words: ({ title: draft.title.trim(), system: draft.system.trim() || backend.systemName() })
+    function type(key, text) { const d = Object.assign({}, draft); d[key] = text; draft = d }
+    function useWords() { const c = JSON.parse(JSON.stringify(cfg)), d = draft; c.words = { title: d.title.trim(), system: d.system.trim() }; later.stop(); cfg = c; draft = c.words; backend.save(JSON.stringify(c)); backend.useWords() }
     readonly property bool live: backend.current === edit
     readonly property bool idling: t.animate && t.idle
     onEditChanged: if (!backend.busy && !backend.failed) backend.message = ""
@@ -114,8 +118,11 @@ Kirigami.ApplicationWindow {
         onAccepted: backend.apply("off")
     }
 
-    WallpaperPage { anchors.fill: parent; visible: tabs.currentIndex === 2; backend: backend }
+    readonly property bool wordy: draft.title.trim() !== cfg.words.title || draft.system.trim() !== cfg.words.system
+    WallpaperPage { anchors.fill: parent; visible: tabs.currentIndex === 2; backend: backend
+        draft: win.draft; found: backend.systemName(); changed: win.wordy; words: win.words; onTyped: (k, t) => win.type(k, t); onApplied: win.useWords() }
     SplashPage { anchors.fill: parent; visible: tabs.currentIndex === 1; shown: visible && win.active && !backend.trying; backend: backend
+        draft: win.draft; found: backend.systemName(); changed: win.wordy; words: win.words; onTyped: (k, t) => win.type(k, t); onApplied: win.useWords()
         sound: win.cfg.splash; onSoundPicked: (k, v) => win.setSplash(k, v); onTrying: win.saveNow() }
     RowLayout {
         anchors.fill: parent; spacing: 0; visible: tabs.currentIndex === 0

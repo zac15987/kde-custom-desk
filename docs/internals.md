@@ -30,6 +30,13 @@
 - 底圖和面板是 GPU 圖層，會動的光點、標籤才用 Canvas 畫。
 - 座標是 1920×1080。16:10 的螢幕左右各會切掉約 5%，重要內容要放在 x 100～1820 之間。
 
+## 自訂文字
+
+- 圖層和桌布的底圖不含標題和系統名稱，由 `lettering.js` 即時畫上去。每塊文字後面的乾淨背景存在 `theme/splash/art/<款式>-<位置>.png`。
+- `custom-panel words sync` 做三件事：把文字寫進各啟動畫面的 `words.js`（`ksplashqml` 只能讀這個）、用 `custom-panel-config --wallpaper` 畫出桌布、更新使用中的桌面和鎖定畫面。`install.fish` 也會執行它。
+- 自訂文字的桌布檔名後面有八位代碼（`WatchDogs-Network-39e6947e.png`），因為檔名不變時 Plasma 不會重新載入圖片。不再使用的會自動刪除。
+- 換標題字型要改名：和系統裡的 Open Sans 同名時，Qt 會選到寬度不對的那一個。
+
 ## 桌布
 
 - **桌面**：和 `sync` 一樣透過 `evaluateScript` 寫入。

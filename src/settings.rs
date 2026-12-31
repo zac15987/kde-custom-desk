@@ -24,11 +24,46 @@ pub struct Splash {
     pub volume: f64,
 }
 
+/// words in the splash screens and wallpapers. Empty: every design keeps its own title, the system is asked for its name
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Words {
+    pub title: String,
+    pub system: String,
+}
+
+impl Words {
+    fn clean(&mut self) {
+        for (text, most) in [(&mut self.title, 16), (&mut self.system, 20)] {
+            let words: String = text.split_whitespace().collect::<Vec<_>>().join(" ");
+            *text = words.chars().filter(|c| !c.is_control()).take(most).collect::<String>().trim_end().to_owned();
+        }
+    }
+
+    /// What to draw: the settings, with the name of the system filled in. `CUSTOM_PANEL_WORDS` replaces the settings, for trying words out.
+    pub fn now() -> Self {
+        let mut w = std::env::var("CUSTOM_PANEL_WORDS").ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_else(|| Settings::load(&path()).unwrap_or_default().words);
+        w.clean();
+        if w.system.is_empty() {
+            w.system = system_name(&fs::read_to_string("/etc/os-release").unwrap_or_default());
+            w.clean();
+        }
+        w
+    }
+}
+
+/// "CachyOS Linux" in os-release is CachyOS to everyone
+pub fn system_name(os_release: &str) -> String {
+    let name = os_release.lines().find_map(|l| l.strip_prefix("NAME=")).unwrap_or("").trim_matches(['"', '\'']);
+    let short = name.trim_end_matches(" Linux").trim_end_matches(" GNU/Linux").trim();
+    if short.is_empty() { "Linux".to_owned() } else { short.to_owned() }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Settings {
     pub fps: u32,
     pub battery_saver: bool,
     pub splash: Splash,
+    pub words: Words,
     pub themes: BTreeMap<String, Theme>,
 }
 
@@ -51,6 +86,7 @@ impl Settings {
 
     fn clamp(&mut self) {
         self.fps = self.fps.clamp(10, 60);
+        self.words.clean();
         self.splash.volume = self.splash.volume.clamp(0.0, 1.0);
         for t in self.themes.values_mut() {
             t.speed = t.speed.clamp(0.2, 3.0);
@@ -146,6 +182,20 @@ mod tests {
     fn pulse_can_be_off_but_not_too_fast() {
         let p = |n: u32| Settings::parse(&format!(r#"{{"themes":{{"network":{{"pulse":{n}}}}}}}"#)).unwrap().themes["network"].pulse;
         assert_eq!((p(0), p(1), p(12), p(999)), (0, 3, 12, 60));
+    }
+
+    #[test]
+    fn words_are_tidied() {
+        let s = Settings::parse("{\"words\":{\"title\":\"  my\\n  arch \",\"system\":5}}").unwrap();
+        assert_eq!((s.words.title.as_str(), s.words.system.as_str()), ("my arch", ""));
+        assert_eq!(Settings::parse(r#"{"words":{"title":"一二三四五六七八九十一二三四五六七八"}}"#).unwrap().words.title.chars().count(), 16);
+    }
+
+    #[test]
+    fn systems_have_short_names() {
+        for (text, name) in [("NAME=\"CachyOS Linux\"\nID=x", "CachyOS"), ("NAME=\"Arch Linux\"", "Arch"), ("ID=y\nNAME='Debian GNU/Linux'", "Debian"), ("NAME=Fedora Linux", "Fedora"), ("NAME=\"Linux Mint\"", "Linux Mint"), ("", "Linux")] {
+            assert_eq!(system_name(text), name);
+        }
     }
 
     #[test]

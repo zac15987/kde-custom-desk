@@ -3,6 +3,7 @@
 custom-panel splash sequence|network|target|daylight|boot|reactor [full] | off | status
 custom-panel wallpaper network|target|boot|globe|daylight|circuit|corridor|terrain|signal|off desktop|lock|login|all
 custom-panel wallpaper status
+custom-panel words title 文字 | system 文字 | off | status
 
   network  切換到「入侵網路」
   target   切換到「目標檔案」
@@ -17,8 +18,12 @@ custom-panel wallpaper status
   splash off         換回原本的啟動畫面
 
   wallpaper 款式 地方   把桌布用在 desktop（桌面）、lock（鎖定畫面）、login（登入畫面，會要求輸入密碼）或 all（全部）
-  wallpaper off 地方    換回原本的桌布"""
-import json, os, re, shutil, subprocess, sys, time
+  wallpaper off 地方    換回原本的桌布
+
+  words title 文字      啟動畫面和桌布的大標題，例如 custom-panel words title ARCH
+  words system 文字     小字裡的系統名稱，不設定就自動偵測
+  words off            兩個都改回預設"""
+import functools, hashlib, json, os, re, shutil, subprocess, sys, time
 from pathlib import Path
 HOME=Path.home()
 CFG=Path(os.environ.get('XDG_CONFIG_HOME') or HOME/'.config')
@@ -79,7 +84,7 @@ def settings(v):
         except ValueError as e: print(f'{CONFIG} 讀不懂（{e}），改用預設值。',file=sys.stderr)
     if not isinstance(user,dict): user={}
     themes=user.get('themes') if isinstance(user.get('themes'),dict) else {}
-    out={k:x for k,x in base.items() if k not in('themes','splash')}|base['themes'][v]
+    out={k:x for k,x in base.items() if k not in('themes','splash','words')}|base['themes'][v]
     for src in(user,themes.get(v)):
         for k,x in (src.items() if isinstance(src,dict) else ()):
             if k not in out: continue
@@ -185,14 +190,38 @@ def plasma_script(js):
     if r.returncode: raise RuntimeError('聯絡不到 Plasma 桌面：'+r.stderr.strip())
     return json.loads(r.stdout)['data'][0]
 PICTURES={**NAMES,'globe':'全球連線','daylight':'白晝城市','circuit':'電路核心','corridor':'機房走道','terrain':'等高線','signal':'訊號山脊'}   # the wallpapers: one per panel, and more
-def wall_file(v): return DATA/'wallpapers'/f'WatchDogs-{v.capitalize()}.png'
-def wall_name(url): return next((v for v in PICTURES if (url or '').endswith('/'+wall_file(v).name)),'off')
+LETTERED={'network':('title',),'target':('host','profile'),'boot':('title',)}   # pictures with words people can change, and the pieces of them (theme/splash/lettering.js)
+def tool(): p=HOME/'.local/bin/custom-panel-config'; return str(p) if p.exists() else 'custom-panel-config'
+@functools.cache
+def words_now():
+    """The words to draw, from the settings app, so that both agree: {title, system}"""
+    try: return json.loads(subprocess.run([tool(),'--words'],capture_output=True,text=True,check=True).stdout)
+    except (OSError,ValueError,subprocess.CalledProcessError): return {'title':'','system':'CachyOS'}
+def art(v): return DATA/'plasma/look-and-feel'/(PACKAGE+v)/'contents/splash/art'
+def wall_plain(v): return DATA/'wallpapers'/f'WatchDogs-{v.capitalize()}.png'
+def wall_file(v):
+    """The picture for the words of now. Other words get another name: Plasma does not notice a file that changes under the same one."""
+    plain,w=wall_plain(v),words_now()
+    if v not in LETTERED or w=={'title':'','system':'CachyOS'}: return plain
+    about=[w['title'].upper(),w['system'],*(p.stat().st_size for p in(plain,*(art(v)/f'{v}-{n}.png' for n in LETTERED[v])) if p.exists())]
+    return plain.with_stem(plain.stem+'-'+hashlib.sha1(json.dumps(about).encode()).hexdigest()[:8])
+def wall_name(url):
+    m=re.search(r'/WatchDogs-([A-Z][a-z]+)(-[0-9a-f]{8})?\.png$',url or ''); v=m[1].lower() if m else ''
+    return v if v in PICTURES else 'off'
 def desktops():
     """Every desktop (one per screen and activity) with its wallpaper."""
     return json.loads(plasma_script('print(JSON.stringify(desktops().map(d=>{ const p=d.wallpaperPlugin; d.currentConfigGroup=["Wallpaper","org.kde.image","General"]; return {id:d.id,plugin:p,image:String(d.readConfig("Image")||"")} })))'))
 def set_desktops(todo):
     """todo: {id: {plugin, image}}"""
     plasma_script('const t=%s; for (const d of desktops()) if (t[d.id]) { d.wallpaperPlugin="org.kde.image"; d.currentConfigGroup=["Wallpaper","org.kde.image","General"]; d.writeConfig("Image",t[d.id].image); d.wallpaperPlugin=t[d.id].plugin; d.reloadConfig() }'%json.dumps(todo))
+def wall_url(place):
+    return Conf(LOCKRC if place=='lock' else LOGINRC).get(IMAGE,'Image') or ''
+def wall_old(place):
+    """One of ours, but still with the words from before"""
+    v=wall_now(place)
+    if v not in LETTERED: return False
+    if place=='desktop': return any(x['image'].rsplit('/',1)[-1]!=wall_file(v).name for x in desktops())
+    return wall_url(place).rsplit('/',1)[-1]!=wall_file(v).name
 def wall_now(place):
     if place=='desktop':
         try: d=desktops()
@@ -217,8 +246,7 @@ def login_source(url):
     return next((os.path.join(d,name) for r in roots for d,dirs,files in os.walk(r) if name in files+dirs),None)
 def save_login(c,picture):
     t='\n'.join(x for h,L in c.g for x in ([h] if h else [])+L).strip('\n')+'\n'
-    tool=HOME/'.local/bin/custom-panel-config'
-    r=subprocess.run([str(tool) if tool.exists() else 'custom-panel-config','--save-login',picture or ''],input=t,text=True,capture_output=True)
+    r=subprocess.run([tool(),'--save-login',picture or ''],input=t,text=True,capture_output=True)
     if r.returncode==3: raise RuntimeError('沒有通過密碼驗證，登入畫面沒有變更。')
     if r.returncode: raise RuntimeError('登入畫面存檔失敗：'+(r.stderr.strip().splitlines() or ['原因不明'])[-1])
 
@@ -259,12 +287,61 @@ def wall_restore(place,keep):
         if old.get('image') and not src: keep.pop(place,None); return '（找不到原本的圖檔，改用系統預設的）'
     keep.pop(place,None)
 
+def draw_words(kinds):
+    """Makes the pictures that are not there yet"""
+    jobs=[]
+    for v in kinds:
+        f=wall_file(v)
+        if not f.exists() and wall_plain(v).exists(): t=f.with_name('.'+f.name); jobs.append((t,f,subprocess.Popen([tool(),'--wallpaper',v,str(t)],stdout=subprocess.DEVNULL,stderr=subprocess.PIPE,text=True)))
+    for t,f,p in jobs:
+        err=p.communicate()[1]
+        if p.returncode or not t.exists(): t.unlink(missing_ok=True); raise RuntimeError('桌布畫不出來：'+(err.strip().splitlines() or ['原因不明'])[-1])
+        t.replace(f)
+def words_sync():
+    """Puts the words into the splash screens and into the wallpapers in use"""
+    w=words_now(); told=[]
+    for v in SPLASH:
+        d=art(v).parent
+        if d.exists(): t=d/'words.js.tmp'; t.write_text('.pragma library\n// written by `custom-panel words`\nconst words = '+json.dumps(w)+'\n'); t.replace(d/'words.js')
+    draw_words(LETTERED); keep=set()
+    try:
+        d=desktops(); todo={x['id']:{'plugin':x['plugin'],'image':'file://'+str(wall_file(v))} for x in d if (v:=wall_name(x['image'])) in LETTERED and not x['image'].endswith('/'+wall_file(v).name)}
+        if todo: set_desktops(todo)
+        seen=True
+    except Exception: seen=False   # no desktop to ask, for example while installing from a terminal
+    if (v:=wall_name(wall_url('lock'))) in LETTERED and wall_old('lock'):
+        c=Conf(LOCKRC); [c.set(IMAGE,k,'file://'+str(wall_file(v))) for k in('Image','PreviewImage')]; c.save()
+    if wall_now('login') in LETTERED and wall_old('login'): told.append('登入畫面需要密碼，請在桌布頁再按一次套用。')
+    if seen:   # ours only, and none of them is in use any more
+        now={wall_file(v).name for v in LETTERED}|{wall_plain(v).name for v in LETTERED}
+        for v in LETTERED:
+            for f in wall_plain(v).parent.glob(f'WatchDogs-{v.capitalize()}-'+'[0-9a-f]'*8+'.png'): f.name in now or f.unlink()
+    return ''.join(told)
+def words(a):
+    if a==['status']: w=words_now(); print(f"標題：{w['title'] or '各款原本的字'}　系統名稱：{w['system']}"); return
+    if a!=['sync']:
+        if not (a==['off'] or len(a)==2 and a[0] in('title','system')): sys.exit(__doc__)
+        user={}
+        if CONFIG.exists():
+            try: user=json.loads(CONFIG.read_text())
+            except ValueError as e: sys.exit(f'{CONFIG} 讀不懂（{e}），沒有做任何變更。')
+        if not isinstance(user,dict): sys.exit(f'{CONFIG} 的格式不對，沒有做任何變更。')
+        old=user.get('words') if isinstance(user.get('words'),dict) else {}
+        user['words']={'title':'','system':''} if a==['off'] else {**old,a[0]:a[1]}
+        CONFIG.parent.mkdir(parents=True,exist_ok=True); t=CONFIG.with_suffix('.json.tmp'); t.write_text(json.dumps(user,ensure_ascii=False,indent=2)+'\n'); t.replace(CONFIG)
+    try: more=words_sync()
+    except RuntimeError as e: sys.exit(str(e))
+    print('文字已套用，啟動畫面下次登入生效。'+more)
+
 def wallpaper(a):
-    if a==['current']: print(json.dumps({p:wall_now(p) for p in PLACES})); return   # for the settings app
+    if a==['current']: print(json.dumps({**{p:wall_now(p) for p in PLACES},'old':[p for p in PLACES if wall_old(p)]})); return   # for the settings app
     if a==['status']:
         for p,n in PLACES.items(): v=wall_now(p); print(f'{n}：'+{'off':'其他桌布','none':'這台沒有使用 Plasma Login Manager'}.get(v,PICTURES.get(v,'')))
         return
     if len(a)<2 or a[0] not in (*PICTURES,'off') or any(p not in (*PLACES,'all') for p in a[1:]): sys.exit(__doc__)
+    if a[0] in LETTERED:
+        try: draw_words([a[0]])
+        except RuntimeError as e: sys.exit(str(e))
     v=a[0]; places=list(PLACES) if 'all' in a[1:] else [p for p in PLACES if p in a[1:]]
     if v!='off' and not wall_file(v).exists(): sys.exit('找不到桌布檔案，請重跑 install.fish。')
     keep=json.loads(WALLS.read_text()) if WALLS.exists() else {}; failed=False
@@ -273,7 +350,7 @@ def wallpaper(a):
         try:
             if now=='none': raise RuntimeError('這台電腦不是用 Plasma Login Manager，無法設定登入畫面。')
             if v=='off' and now=='off': print(f'{PLACES[p]}目前就不是這裡的桌布，沒有變更。'); continue
-            if v!='off' and now==v: print(f'{PLACES[p]}已經是{PICTURES[v]}。'); continue
+            if v!='off' and now==v and not wall_old(p): print(f'{PLACES[p]}已經是{PICTURES[v]}。'); continue
             extra=wall_restore(p,keep) if v=='off' else wall_apply(v,p,keep)
             STATE.mkdir(parents=True,exist_ok=True); WALLS.write_text(json.dumps(keep,ensure_ascii=False))
             print(f'{PLACES[p]}已換回原本的桌布{extra or ""}。' if v=='off' else f'{PLACES[p]}已換成{PICTURES[v]}。')
@@ -283,6 +360,7 @@ def wallpaper(a):
 def main():
     if sys.argv[1:2]==['splash']: return splash(sys.argv[2:])
     if sys.argv[1:2]==['wallpaper']: return wallpaper(sys.argv[2:])
+    if sys.argv[1:2]==['words']: return words(sys.argv[2:])
     a=sys.argv[1].lower() if len(sys.argv)==2 else ''
     if a not in ('network','target','boot','off','status','current','sync','gui'): sys.exit(__doc__)
     if a=='gui': os.execvp('custom-panel-config',['custom-panel-config'])

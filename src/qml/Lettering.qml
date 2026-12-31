@@ -1,0 +1,1 @@
+../../theme/splash/Lettering.qml

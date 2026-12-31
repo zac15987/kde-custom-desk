@@ -5,6 +5,7 @@ import "splash.js" as Splash
 // Shows a splash screen on every monitor. Used instead of ksplashqml when the animation should play to its end, and for trying one out.
 Item {
     id: root
+    readonly property var words: JSON.parse(backend.words())
     Player { id: player }
     Backend { id: backend }
     SplashClock {
@@ -29,7 +30,7 @@ Item {
             LayerShell.Window.anchors: LayerShell.Window.AnchorTop | LayerShell.Window.AnchorBottom | LayerShell.Window.AnchorLeft | LayerShell.Window.AnchorRight
             LayerShell.Window.exclusionZone: -1
             LayerShell.Window.keyboardInteractivity: timeline.leaving < 0 ? LayerShell.Window.KeyboardInteractivityExclusive : LayerShell.Window.KeyboardInteractivityNone
-            SplashView { anchors.fill: parent; clock: timeline; kind: player.style; art: backend.dataDir() + "/plasma/look-and-feel/local.custompanel.splash." + kind + "/contents/splash/art/"; focus: true; Keys.onPressed: win.leave() }
+            SplashView { anchors.fill: parent; clock: timeline; kind: player.style; words: root.words; art: backend.dataDir() + "/plasma/look-and-feel/local.custompanel.splash." + kind + "/contents/splash/art/"; focus: true; Keys.onPressed: win.leave() }
             MouseArea { anchors.fill: parent; cursorShape: Qt.BlankCursor; onClicked: win.leave() }
         }
     }

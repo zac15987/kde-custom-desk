@@ -1,5 +1,7 @@
 """Draws a wallpaper from the city renders and everything on top of it. Called by render.sh:
     compose.py network|target|boot|reactor <folder with the renders> <wallpaper.png or -> <art folder>
+The words people can change (the title, the name of the system) are left out: theme/splash/lettering.js draws them. For the wallpaper the clean
+background behind them is kept in <kind>-<part>.png.
 The same picture is also written in layers for the splash screens: background, lettering, and a list of the parts that appear one by one.
 All positions are on a 1920 x 1080 sheet; what matters stays within x 100..1820, because a 16:10 screen cuts off the sides."""
 import sys, math, random, json
@@ -26,18 +28,6 @@ def up(a,h=H,w=W): return np.asarray(Image.fromarray(a).resize((w,h),Image.BILIN
 def soft(a,r): return np.asarray(Image.fromarray((np.clip(a,0,1)*255).astype('u1')).filter(ImageFilter.GaussianBlur(r*K)),'f4')/255
 def smear(a,k):    # one-sided horizontal streaks
     c=np.cumsum(np.pad(a,((0,0),(k,0))),1); return (c[:,k:]-c[:,:-k])/k
-def glitch(t,x,y,size,c=WH,f='c',torn=.5,seed=1,track=0):
-    "big title whose lower part is torn into shifted strips"
-    r=random.Random(seed); F=ft(f,size); w=int(F.getlength(t))+int(80*K*SS); h=int(size*1.2*K*SS); m=Image.new('L',(w,h),0); ImageDraw.Draw(m).text((40*K*SS,size*1.0*K*SS),t,font=F,fill=255,anchor='ls'); a=np.array(m); ys=np.where(a.max(1)>0)[0]; y0,y1=ys[0],ys[-1]+1; u=max(1,round(size*.022*K*SS)); b=a.copy(); yy=y0
-    while yy<y1:
-        n=u*r.choice([1,1,2,2,3]); v=(yy-y0)/(y1-y0)
-        if v>1-torn and r.random()<.8:   # move separate runs of this strip on their own
-            xx=0
-            while xx<w: k=int(r.uniform(.25,1.3)*size*K*SS); s=r.choice([0,0,0,1,-1,2,-2,3])*u*2; b[yy:yy+n,xx:xx+k]=np.roll(a[yy:yy+n],s,1)[:,xx:xx+k]; xx+=k
-        elif v<.4 and r.random()<.1: b[yy:yy+n]=np.roll(a[yy:yy+n],r.choice([-2,2,4])*u,1)
-        yy+=n
-    for _ in range(9): k=int(r.uniform(.1,.4)*size*K*SS); xx=r.randrange(int(40*K*SS),w-k); yy=int(y0+(y1-y0)*r.uniform(.55,1)); b[yy:yy+u,xx:xx+k]=r.choice([0,255])
-    z=Image.new('RGBA',L.size,(0,0,0,0)); z.paste(Image.new('RGBA',(w,h),col(c)),(int(x*K*SS-40*K*SS),int(y*K*SS-size*1.0*K*SS)),Image.fromarray(b)); under(z)
 def emblem(x,y,r,w,c=WH):
     circle(x,y,r,w,c); p=[(x+r*.7*math.cos(math.radians(a)),y+r*.7*math.sin(math.radians(a))) for a in range(-90,270,60)]
     for a,b in((0,2),(2,4),(4,0),(0,1),(1,2),(2,3),(3,4),(4,5),(5,0)): line([p[a],p[b]],c,w)
@@ -46,7 +36,7 @@ def emblem(x,y,r,w,c=WH):
     for v in p: D.ellipse(q(v[0]-w*.5,v[1]-w*.5,v[0]+w*.5,v[1]+w*.5),fill=col(c))
 def tag(x,y,t,s,c=WH,ink=BK):
     w=width(t,s,'m')+s*.9; h=s*1.32; box(x,y-h-s*.75,w,h,c); D.polygon([tuple(q(*p)) for p in((x,y-s*.76),(x+s*.85,y-s*.76),(x,y))],fill=col(c)); text(x+s*.45,y-s*.75-h/2,t,s,ink,'m',an='lm')
-WORDS=["systemd[1]: Reached target graphical.target","kwin_wayland: output HDMI-A-1 connected","plasmashell: loading local.custompanel","NetworkManager: state CONNECTED_GLOBAL","pipewire: node 47 linked","polkitd: rule set loaded","dbus-broker: ready, 212 names","kernel: x86_64 7.4.0-cachyos PREEMPT","sddm: session opened","bluez: adapter hci0 up"]
+WORDS=["systemd[1]: Reached target graphical.target","kwin_wayland: output HDMI-A-1 connected","plasmashell: loading local.custompanel","NetworkManager: state CONNECTED_GLOBAL","pipewire: node 47 linked","polkitd: rule set loaded","dbus-broker: ready, 212 names","kernel: x86_64 7.4.0 PREEMPT","sddm: session opened","bluez: adapter hci0 up"]
 def micro(x,y,n,s=7,a=.55,w=250):
     for i in range(n):
         t=WORDS[(i*3+int(x))%len(WORDS)]
@@ -91,9 +81,9 @@ if kind=='network':
     for v in N.values(): d.ellipse([(v[0]-3.5)*K,(v[1]-3.5)*K,(v[0]+3.5)*K,(v[1]+3.5)*K],fill=255)
     n=np.asarray(c,'f4')/255; g=np.asarray(c.filter(ImageFilter.GaussianBlur(9*K)),'f4')/255; p=max(1,round(1.6*K)); mesh=((Y//p)%2*.45+.55)*(.55+.6*up(rnd2(H//2,W//5,9))); fade=.35+.65*up((rnd2(7,12,12)>.25).astype('f4'))
     t=(n*mesh*1.05+g*.35)*fade; keep=1-.0*t; bg=bg*(1-np.clip(n*.7,0,1))[...,None]+t[...,None]*np.array([.06,.62,.9],'f4')
-    sz=176; tt='PLASMA_'; w=width(tt,sz,'c'); glitch(tt,960-w/2,602,sz,seed=6); x=960-w/2; tile(x-60,452,w+150,196,'glitch',.7); OX=36; tile(60,50,290,130,'wipe',.5)
+    sz=176; tt='PLASMA_'; w=width(tt,sz,'c'); x=960-w/2; tile(x-60,452,w+150,196,'glitch',.7); OX=36; tile(60,50,290,130,'wipe',.5)
     micro(70,60,5,7.5,.6); line([(70,120),(330,120)],WH,1.6,.9); text(70,128,'Node 0x2F. Connected_ Active_ Scale at 21.3%.',7.5,WH,'r',.6); [box(70+u,150+v,k,2.2) for u,v,k in((0,0,30),(0,8,62),(68,8,10),(0,14,46))]
-    OX=0; text(x+6,624,'CACHYOS  /  KDE',15,WH,'b',.95); box(x+6+width('CACHYOS  /  KDE',15,'b')+12,626,150,13,CY); text(x+6+width('CACHYOS  /  KDE',15,'b')+18,626,'SESSION  CONNECTED',10,BK,'b')
+    OX=0
 elif kind=='target':
     import json
     a=np.load(SRC+'map.npy')[...,0]; q0=np.load(SRC+'mapcode.npy'); face,dist,pat=q0[...,0],q0[...,1],q0[...,2]; f=lambda n,m,s:up(rnd2(n,m,s))
@@ -173,11 +163,11 @@ elif kind=='target':
     text(x-92,y+98,'LOCK 0x2F',10.5,WH,'M'); text(x+92,y+98,'98.6%',10.5,CY,'M',an='ra'); text(x-92,y-108,'TARGET',10.5,CY,'M'); text(x+92,y-108,'Z +041',10.5,WH,'m',.8,'ra')
     line([(x+118,y),(1230,y),(1262,612),(1338,612)],WH,1.6,.9)
     r=1730
-    for i,(t,c,ink) in enumerate((('host identified',BK,WH),('cachyos',CY,BK),('plasma session',CY,BK),('access granted',CY,BK))): s=52; w=width(t,s,'r')+34; box(r-w,376+i*80,w,75,c); tile(r-w,376+i*80,w,76,'slide',1.3+i*.12,[.54,.62,.72,.9][i]); text(r-15,376+i*80+37,t,s,ink,'r',an='rm')
+    for i,(t,c,ink) in enumerate((('host identified',BK,WH),('cachyos',CY,BK),('plasma session',CY,BK),('access granted',CY,BK))): s=52; w=width(t,s,'r')+34; i!=1 and box(r-w,376+i*80,w,75,c); tile(r-w,376+i*80,w,76,'slide',1.3+i*.12,[.54,.62,.72,.9][i]); i!=1 and text(r-15,376+i*80+37,t,s,ink,'r',an='rm')
     def panel(x,y,w,h,t,n): tile(x-1,y-1,w+3,h+3,'panel',.5+(x+OX)/1920*1.0); shade(x+OX,y,w,h,.05); box(x,y,w,h,BK,.93); box(x,y,w,h,WH,.45,1.1); box(x,y,w,19,WH); text(x+8,y+9.5,t,11,BK,'M',an='lm'); text(x+w-8,y+9.5,n,9.5,BK,'m',an='rm')
     OX=48   # profile
     panel(56,52,292,290,'TARGET PROFILE','ID 47')
-    for i,(u,v) in enumerate((('HOST','cachyos'),('SYSTEM','CachyOS x86_64'),('DESKTOP','KDE Plasma 6'),('SESSION','Wayland'),('SHELL','fish'),('PANEL','local.custompanel'),('AUDIO','PipeWire'),('INIT','systemd'))): text(68,82+i*17,u,10,WH,'m',.55); text(140,82+i*17,v,10.5,WH,'M',.98); line([(68,96+i*17),(336,96+i*17)],WH,.7,.18)
+    for i,(u,v) in enumerate((('HOST','cachyos'),('SYSTEM','CachyOS x86_64'),('DESKTOP','KDE Plasma 6'),('SESSION','Wayland'),('SHELL','fish'),('PANEL','local.custompanel'),('AUDIO','PipeWire'),('INIT','systemd'))): text(68,82+i*17,u,10,WH,'m',.55); i>1 and text(140,82+i*17,v,10.5,WH,'M',.98); line([(68,96+i*17),(336,96+i*17)],WH,.7,.18)
     for i in range(54): v=4+30*abs(math.sin(i*.31)*math.sin(i*.11+.7))*rg.uniform(.6,1); box(68+i*5,262-v,3,v,CY if 20<i<28 else WH,.92)
     for i in range(54):
         for j in range(4): rg.random()<.6 and box(68+i*5,270+j*7,3.4,4.6,WH,rg.choice([.15,.35,.8]))
@@ -205,7 +195,7 @@ if kind=='boot':
     ex,ey=960,392; emblem(ex,ey,232,9)
     for a in range(0,360,5): u,v=math.cos(math.radians(a)),math.sin(math.radians(a)); line([(ex+u*252,ey+v*252),(ex+u*(262 if a%15 else 272),ey+v*(262 if a%15 else 272))],WH,1.4,.55)
     circle(ex,ey,286,1.2,WH,.35); circle(ex,ey,286,4,CY,1,-62,-18); circle(ex,ey,286,4,WH,1,140,166); circle(ex,ey,300,1,WH,.3,90,260)
-    tile(ex-304,ey-330,608,660,'fade',1.25); t='CACHYOS_'; s=158; w=width(t,s,'c'); tile(960-w/2-60,712,w+170,162,'glitch',.8); tile(760,874,400,24,'wipe',1.1); glitch(t,960-w/2,838,s,seed=9); x0=960-w/2; text(960,866,'KDE PLASMA   /   WAYLAND SESSION',15,WH,'b',.9,'ma')
+    tile(ex-304,ey-330,608,660,'fade',1.25); t='CACHYOS_'; s=158; w=width(t,s,'c'); tile(960-w/2-60,712,w+170,162,'glitch',.8); tile(760,874,400,24,'wipe',1.1); x0=960-w/2; text(960,866,'KDE PLASMA   /   WAYLAND SESSION',15,WH,'b',.9,'ma')
     # left: unit log, memory map, traffic
     panel(LX,70,LW,236,'BOOT SEQUENCE','01'); U_=['local-fs.target','systemd-udevd','dbus-broker','NetworkManager','pipewire','bluetooth','polkit','sddm','kwin_wayland','plasmashell','custompanel']
     for i,t in enumerate(U_): y=101+i*18; text(LX+12,y,f'{i*.213+.104:7.3f}',10.5,WH,'m',.5); text(LX+78,y,t,11.5,WH,'m',.92); [box(LX+212+k*7,y+3,4.5,8,WH,.85 if k<14-(i*5)%4 else .2) for k in range(14)]; box(LX+LW-66,y,54,14,CY if i>8 else WH,1); text(LX+LW-39,y+7,'ACTIVE' if i>8 else 'OK',9.5,BK,'M',an='mm')
@@ -289,7 +279,7 @@ if kind=='boot':
     # terminals along the bottom
     for x,t,n in((LX,'JOURNAL','07'),(RX,'SHELL','08')): panel(x,872,LW,134,t,n)
     for i,t in enumerate(WORDS[:7]): text(LX+12,898+i*15,f'{(i*.137+.92):.3f}',9.5,CY if i==2 else WH,'m',.95 if i==2 else .5); text(LX+58,898+i*15,t,9.5,WH,'m',.95 if i==2 else .75)
-    for i,(t,c1) in enumerate((('> custom-panel status',WH),('  look      target',WH),('  splash    sequence, full',WH),('> systemctl --user is-active plasmashell',WH),('  active',CY),('> uname -r',WH),('  7.4.0-cachyos',WH))): text(RX+12,898+i*15,t,9.5,c1,'m',.95 if t[0]=='>' or c1==CY else .65)
+    for i,(t,c1) in enumerate((('> custom-panel status',WH),('  look      target',WH),('  splash    sequence, full',WH),('> systemctl --user is-active plasmashell',WH),('  active',CY),('> uname -r',WH),('  7.4.0',WH))): text(RX+12,898+i*15,t,9.5,c1,'m',.95 if t[0]=='>' or c1==CY else .65)
     box(RX+122,988,6,11,WH)
     # status blocks under the progress bar
     for i,(u,v) in enumerate((('KERNEL','7.4.0'),('SESSION','WAYLAND'),('SCALE','1.75'),('OUTPUTS','2'),('UNITS','312 OK'),('FAILED','0'),('UPTIME','00:00:02'))): x=560+i*116; tile(x-1,958,110,45,'pop',1.2+i*.09); box(x,960,106,40,BK,.9); box(x,960,106,40,WH,.4,1); box(x,960,3,40,CY if i in(1,4) else WH); text(x+11,965,u,8.5,WH,'m',.55); text(x+11,978,v,13,WH,'M')
@@ -322,12 +312,17 @@ A_=(2560,1440); ink=L
 if kind in('boot','reactor'): L=Image.alpha_composite(grid_ink,ink)
 dark=bg.copy()
 for x,y,u,v,f in SHADE: dark[int(y*K):int(v*K),int(x*K):int(u*K)]*=f
-if out!='-': film(flat(dark)).save(out,optimize=True)
+PARTS={'network':{'title':(330,440,1260,226)},'boot':{'title':(500,700,920,176)},'target':{'host':(1230,456,502,76),'profile':(186,78,204,34)}}   # as in lettering.js
+if out!='-':
+    whole=film(flat(dark)); whole.save(out)
+    for n,(x,y,w,h) in PARTS[kind].items(): whole.crop([int(v*K) for v in(x,y,x+w,y+h)]).save(f'{ART}/{kind}-{n}.png',optimize=True)
 save=lambda a,n:film(Image.fromarray((np.clip(a,0,1)*255).astype('u1'))).resize(A_,Image.LANCZOS).save(f'{ART}/{n}.jpg',quality=88,subsampling=0,optimize=True)
 if kind in('network','target'): save(bg,kind); save(first,kind+'-first')
 if kind=='boot': L=grid_ink; film(flat(bg)).resize(A_,Image.LANCZOS).save(ART+'/boot.jpg',quality=88,subsampling=0,optimize=True)
 ink=ink.resize(A_,Image.LANCZOS); u=2560/1920; z=Image.new('RGBA',A_,(0,0,0,0)); d_=ImageDraw.Draw(z)
 for a,b,x,y,f in SHADE: d_.rectangle([v*u for v in(a,b,x,y)],fill=(0,0,0,int(255*(1-f))))
 ink=Image.alpha_composite(z,ink); ink.save(f'{ART}/{kind}-ink.png',optimize=True)
-for x,y,w,h,*_ in TILES: ink.paste((0,0,0,0),tuple(int(v*u) for v in(x,y,x+w,y+h)))
+for x,y,w,h,*_ in TILES:
+    if(kind,y,h)==('target',456,76): continue   # the name of the system can be shorter, so what is behind it stays
+    ink.paste((0,0,0,0),tuple(int(v*u) for v in(x,y,x+w,y+h)))
 ink.save(f'{ART}/{kind}-rest.png',optimize=True); json.dump({'tiles':TILES,**DATA},open(f'{SRC}{kind}.scene.json','w'))

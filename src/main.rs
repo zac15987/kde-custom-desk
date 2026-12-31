@@ -26,8 +26,14 @@ fn main() {
         let (Ok(config), Ok(image)) = (std::ffi::CString::new(config), std::ffi::CString::new(image.as_str())) else { std::process::exit(2) };
         std::process::exit(unsafe { custom_panel_save_login(config.as_ptr(), image.as_ptr()) });
     }
+    match args.as_slice() {
+        // for `custom-panel words`
+        [flag] if flag == "--words" => return println!("{}", serde_json::to_string(&settings::Words::now()).expect("plain data")),
+        [flag, rest @ ..] if flag == "--wallpaper" && matches!(rest.len(), 2 | 4) && ["network", "target", "boot"].contains(&rest[0].as_str()) => std::process::exit(export(rest)),
+        _ => {}
+    }
     if !args.is_empty() {
-        eprintln!("custom-panel-config [--splash | --try-splash sequence|network|target|daylight|boot|reactor [full] | --save-login <image> <plasmalogin.conf]");
+        eprintln!("custom-panel-config [--splash | --try-splash sequence|network|target|daylight|boot|reactor [full] | --words | --wallpaper network|target|boot <file> | --save-login <image> <plasmalogin.conf]");
         std::process::exit(2);
     }
     let mut app = QApplication::new();
@@ -42,6 +48,29 @@ fn main() {
     if let Some(app) = app.as_mut() {
         app.exec();
     }
+}
+
+/// Draws a wallpaper with the words of the settings, without a window. <kind> <file> [<picture without words> <folder with the layers>]
+fn export(args: &[String]) -> i32 {
+    // SAFETY: nothing else runs yet
+    unsafe {
+        std::env::set_var("QT_QPA_PLATFORM", "offscreen");
+        std::env::set_var("QT_QUICK_BACKEND", "software");
+        for scaled in ["QT_SCALE_FACTOR", "QT_SCREEN_SCALE_FACTORS", "QT_FONT_DPI"] {
+            std::env::remove_var(scaled);
+        }
+    }
+    let url = |p: Option<&String>, end: &str| p.map(|p| format!("file://{p}{end}")).unwrap_or_default();
+    backend::set_job(serde_json::json!({ "kind": args[0], "file": args[1], "base": url(args.get(2), ""), "art": url(args.get(3), "/") }).to_string());
+    let mut app = QGuiApplication::new();
+    let mut engine = QQmlApplicationEngine::new();
+    if let Some(engine) = engine.as_mut() {
+        engine.on_object_creation_failed(|_, _| std::process::exit(1)).release();
+    }
+    if let Some(engine) = engine.as_mut() {
+        engine.load(&QUrl::from(&format!("{QML}Export.qml")));
+    }
+    app.as_mut().map_or(1, |app| app.exec())
 }
 
 fn play(options: player::Options) {

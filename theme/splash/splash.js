@@ -1,12 +1,13 @@
 .pragma library
 .import "emblems.js" as Emblems
 .import "scenes.js" as Scenes
+.import "lettering.js" as Letters
 // The five splash screens, drawn on a Canvas. Shared by Plasma's own splash, our player and the settings app.
 // Each draws one frame from: t = seconds since the start, p = how far the login is (0..1), n = login steps done (3, 4, 5).
 // Space is 1600 x 1000 with the centre at 0,0, or for the ones with `art` the wallpaper's sheet, 1920 x 1080. Everything must look right at any moment, because Plasma can end it at any time.
 const C = '#12c8f4', W = '#fff', S = '#8fa3af', K = '#050708', TAU = Math.PI * 2
 const { sin, cos, min, max, floor, abs, exp, PI } = Math
-let c
+let c, words = {}   // words: what the user chose, see lettering.js
 const cl = v => max(0, min(1, v)), seg = (t, a, b) => cl((t - a) / (b - a)), out = v => 1 - (1 - cl(v)) ** 3, io = v => (v = cl(v)) < .5 ? 4 * v ** 3 : 1 - (-2 * v + 2) ** 3 / 2
 const rnd = i => { const v = sin(i * 127.1 + 311.7) * 43758.5453; return v - floor(v) }
 const mix = (a, b, v) => a + (b - a) * v, P = (r, a) => [r * sin(a), -r * cos(a)]
@@ -56,7 +57,7 @@ const PANEL = q => q[4] === 'build'
 // the point d pixels along the line q, or nothing beyond its end
 function along(q, d) { for (let i = 1; i < q.length; i++) { const l = Math.hypot(q[i][0] - q[i - 1][0], q[i][1] - q[i - 1][1]); if (d <= l) return [mix(q[i - 1][0], q[i][0], d / l), mix(q[i - 1][1], q[i][1], d / l)]; d -= l } }
 // the mesh as the signal sees it: how far every node is from the tap (at m), and every line from its nearer end
-const NODES = { k: 'SESSION', r: 'PIPEWIRE', d: 'KWIN', m: 'POLKIT', e: 'DBUS', c: 'PLASMA', i: 'NETWORK', n: 'SYSTEMD' }
+const NODES = { k: 'SESSION', r: 'PIPEWIRE', d: 'KWIN', m: 'POLKIT', e: 'DBUS', c: 'PLASMA', i: 'NETWORK', n: 'SYSTEMD' }, nodeName = k => k === 'c' ? Letters.upper('network', words) : NODES[k]
 let taken
 function mesh() { if (taken) return taken; const { nodes: N, edges: E } = Scenes.network, D = { m: 0 }, len = (a, b) => Math.hypot(N[a][0] - N[b][0], N[a][1] - N[b][1])
     for (let k = 0; k < 20; k++) for (const [a, b] of E) for (const [x, y] of [[a, b], [b, a]]) if (x in D && !(D[y] <= D[x] + len(x, y))) D[y] = D[x] + len(x, y)
@@ -95,8 +96,9 @@ const splashes = [
     if (during(1.53, 1.93)) { const z = 1 + 1.27 * exp(-(u - 1.53) * 24); for (const q of [[[-157, -139], [157, -139]], [[-180, -100], [-24, 183]], [[180, -100], [24, 183]]]) line(q.map(v => [v[0] * z, v[1] * z]), w) }
     // a cursor waits
     const cursor = (x, y, z) => { for (let i = 0; i < 4; i++) for (let k = 0; k < 4; k++) box(x + i * z, y + k * z, z - 2, z - 2, (i + k + f) % 2 ? .85 : .5) }
-    // ... and types Plasma
-    if (during(1.97, 2.52)) { const k = min(6, floor((u - 2) * 17)); if (k > 0) text('Plasma'.slice(0, k), -190, 0, 104, 1, W, 'left', false); if (k < 6 || during(2.42, 2.5)) cursor(-184 + [0, 72, 101, 159, 217, 310, 368][max(0, k)], -34, 17) }
+    // ... and types the title
+    if (during(1.97, 2.52)) { const word = Letters.title('sequence', words), n = word.length, k = max(0, min(n, floor((u - 2) * 17 * max(1, n / 6)))); c.font = 'bold 104px "Liberation Sans"'; const wide = c.measureText(word).width, px = min(104, 104 * 520 / wide), x = -wide * px / 208, at = k ? c.measureText(word.slice(0, k)).width * px / 104 + 5 : 0
+        if (k > 0) text(word.slice(0, k), x, 0, px, 1, W, 'left', false); if (k < n || during(2.42, 2.5)) cursor(x + 6 + at, -34, 17) }
     if (u > 6.3 && u % .3 < .14) cursor(198, 187, 11)
     // rows of x pile up, then bars wipe over them
     const wide = 476, bar = (i, x, len, col = W) => box(-218 + x, -81 + i * 72, len, 63, 1, col), xs = (from, count) => { for (let i = 0; i < 3; i++) for (let k = from; k < min(8, count[i]); k++) text('x', -190 + k * 58, -51 + i * 72, 58, 1, W, 'center', false) }
@@ -114,7 +116,7 @@ const splashes = [
     // the hexagon returns, is crossed out, and the bars have the last word
     if (during(4.82, 5.16)) hex(mix(142, 184, seg(u, 4.82, 5.16) ** 2.4))
     if (during(5.16, 5.23) || during(5.29, 5.36)) { hex(190); cross(208, 205, 0, C) }
-    if (during(5.42, 5.49) || during(5.53, 6.25)) { [74, 318, wide, 409].forEach((x, i) => box(-218, -152 + i * 72, x, 63, 1, i === 2 ? C : W)); if (u > 5.53) text(dec('PLASMA', seg(u, 5.53, 5.75), t), -200, 25, 52, 1, K, 'left', false) }
+    if (during(5.42, 5.49) || during(5.53, 6.25)) { [74, 318, wide, 409].forEach((x, i) => box(-218, -152 + i * 72, x, 63, 1, i === 2 ? C : W)); if (u > 5.53) { const word = Letters.upper('sequence', words); text(dec(word, seg(u, 5.53, 5.75), t), -200, 25, min(52, 440 / word.length / .602), 1, K, 'left', false) } }
 } },
 // These three are pictures: the wallpaper in layers (see SplashView.qml), with moving light drawn on top. Same 1920 x 1080 sheet as the wallpaper,
 // so at the end of a full play the picture is the wallpaper, and the desktop takes over without a cut.
@@ -138,8 +140,8 @@ const splashes = [
     const gone = p > .87
     Object.keys(N).forEach((k, i) => { const [x, y] = N[k], age = t - T0 - M.dist[k] / V, again = (wave - M.dist[k]) / 1900; if (age < 0) return
         const e = 5 + 3 * (1 - cl(age / .3)); box(x - e, y - e, 2 * e, 2 * e, rest); for (const u of [age / .5, wave < 0 || again < 0 ? 1 : again / .4]) if (u < 1) at(x, y, () => arc(6 + 44 * out(u), 0, TAU, 2.5, (1 - u) * rest, C))
-        const name = NODES[k]; if (gone && floor(t * 24 + i) % 2 || p > .9) return; if (arrive(age / .32) < .3) return
-        if (name) { const w = age < .1 ? '' : dec(name, seg(age, .1, .3), t); tag(x, y - 5, w, name.length, 23, name === 'PLASMA') } else if (k !== 'h' && k !== 'l') { box(x + 14, y - 4, 7, 7, .8); text((100 + 800 * rnd(i + 2)).toFixed(2), x + 27, y, 13, .7 * rest) } })
+        const name = nodeName(k); if (gone && floor(t * 24 + i) % 2 || p > .9) return; if (arrive(age / .32) < .3) return
+        if (name) { const w = age < .1 ? '' : dec(name, seg(age, .1, .3), t); tag(x, y - 5, w, name.length, k === 'c' ? min(23, 118 / (name.length * .602 + .9)) : 23, k === 'c') } else if (k !== 'h' && k !== 'l') { box(x + 14, y - 4, 7, 7, .8); text((100 + 800 * rnd(i + 2)).toFixed(2), x + 27, y, 13, .7 * rest) } })
     // each beat arrives through the cable
     if (b > -.35) { const u = (b - floor(b / B) * B - (B - .35)) / .35; if (u > 0 || b < 0) { const v = tapAt * (b < 0 ? 1 + b / .35 : u); line([on(max(0, v - .09)), on(v)], 15, rest); } }
     if (done > 0 && done < 1) line([on(0), on(1)], 15 * (1 - done), 1 - done)
@@ -290,7 +292,8 @@ const TIME = { wipe: .35, slide: .22, pop: .16, fade: .35, build: .6, bar: .42, 
 function shown(q, t, p, end, i) { if (p < q[6]) return 0; if (end > 0 && end > .1 + .7 * rnd(i * 3 + 1)) return 0; return min(cl((t - q[5]) / TIME[q[4]]), q[6] ? cl((p - q[6]) * 5.5 / TIME[q[4]]) : 1) }
 const blink = (q, k, t) => q[4] === 'flick' ? arrive(k) : q[4] === 'build' ? k < .5 ? .45 : k < .8 ? .7 : arrive((k - .8) / .2) : q[4] === 'fade' ? k : k < 1 && q[4] === 'pop' ? floor(t * 30) % 2 : 1
 // one frame on a w x h canvas: t seconds, p = progress 0..1, step = Plasma's stage, end = 0..1 while the desktop is uncovered
-function draw(ctx, w, h, id, t, p, step, end) {
+function draw(ctx, w, h, id, t, p, step, end, say) {
+    words = say || {}
     const s = find(id), z = s.panels ? max(w / 1920, h / 1080) : max(w / 1600, h / 1000); c = ctx
     c.reset(); if (end >= 1) return
     if (s.art) { const z = max(w / 1920, h / 1080); c.translate(w / 2, h / 2); c.scale(z, z); c.translate(-960, -540); c.lineJoin = 'miter'; if (end > 0) c.globalAlpha = 0; else s.draw(t, p, max(3, min(5, step))); return }
