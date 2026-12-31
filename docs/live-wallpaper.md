@@ -76,6 +76,14 @@ CPU 或下載量突然升高時也會觸發。
 
 `Fitter.qml` 等頁面靜止後，在 100% 下量出看得見的內容範圍（不含兩側空白、固定在畫面上的元素、和頁面同寬的背景），算出縮放後再量一次，放不下就每次縮小 6%。面板上緣來自 `ContainmentItem.availableScreenRect`。一個畫面放得下的頁面同時配合寬和高（最多 300%），比較長的頁面只配合寬度（最多 200%）。這是自己設計的，門檻是試出來的。
 
+## 點選隱藏和儲存的網站
+
+操作方式參考 [uBlock Origin 的元素選擇器](https://github.com/gorhill/uBlock/wiki/Element-picker)。`Picker.qml` 在網頁上蓋一層透明的板子接住滑鼠，用 `elementsFromPoint` 找出下面的元素，再取一個在頁面上唯一的 CSS 選擇器（id、class、class 組合，最後才用位置）。程式跑在獨立的 JavaScript world，網頁看不到也不能冒充。
+
+選擇器來自網頁，又要經過 shell 交給 `custom-panel live call`，所以整段先做 percent-encoding，只剩不會被 shell 解讀的字元。
+
+儲存的網站放在 `WebSites`（JSON）。規則只寫在 `custom-panel`：改到已儲存網站的隱藏或縮放，會一起更新那一筆。
+
 ## 停用的螢幕
 
 Plasma 會保留停用螢幕的桌面，桌布元件還在，但沒有視窗。網頁在那裡會一直產生畫面，沒有人取走，記憶體每秒增加約 300 MB，幾十秒就讓整台電腦卡死（2026-12-31 在實際桌面發生）。所以 `main.qml` 的 `placed` 在沒有視窗時完全不載入內容。

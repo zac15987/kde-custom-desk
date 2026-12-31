@@ -96,10 +96,12 @@ custom-panel wallpaper status             # 看目前各用哪一張
 custom-panel live boot                # network、boot、video、web，所有螢幕，立刻生效
 custom-panel live set EventPace 20    # 改設定，項目用 status 看
 custom-panel live status
+custom-panel live save 儀表板         # 儲存現在的網址和隱藏、縮放設定，之後用 live site 儀表板 切換
 custom-panel live off                 # 換回之前的桌布
 ```
 
 - 有視窗最大化、全螢幕、鎖定畫面或使用電池時預設會暫停，每一項都可以改。
+- 網頁：在桌面按右鍵可以切換儲存的網站；選「點選隱藏」再點網頁上不要的部分，就會隱藏並記住。每個儲存的網站各自記住隱藏和縮放的設定。
 - 設定存在 Plasma 裡，和桌面右鍵的桌布設定是同一份。想讓每個螢幕不同，用桌面右鍵的設定。
 - 開機序列會顯示正在執行的程式名稱，截圖或分享螢幕前可以在設定裡關掉。
 

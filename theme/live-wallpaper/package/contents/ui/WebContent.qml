@@ -18,7 +18,13 @@ Item {
     property bool fill: false        // find the zoom that fills the screen instead
     property real room: height       // where the panel begins
     readonly property real scaling: fill ? fitter.zoom : zoom
-    Fitter { id: fitter; anchors.fill: parent; view: web; wanted: me.fill; room: me.room }
+    Fitter { id: fitter; anchors.fill: parent; view: web; wanted: me.fill; room: me.room; held: me.picking }
+    property bool picking: false
+    signal picked(string selector)
+    signal undone()
+    signal ended()
+    readonly property bool low: picker.low
+    Picker { id: picker; view: web; wanted: me.picking; onPicked: s => me.picked(s); onUndone: me.undone(); onEnded: me.ended() }
     readonly property string style: (trim ? ":is(header, footer, nav):not(:is(main, article, section, aside, dialog) *), [role=banner], [role=contentinfo] { display: none !important }\n" : "")
         + hide.split("\n").join(" ").replace(/[{}]/g, "").split(/,(?![^(]*\))/).map(s => s.trim()).filter(s => s).map(s => s + " { display: none !important }").join("\n")
     // an adopted sheet needs no element in the page, so it works before the page is there and whatever rules the page has for inline styles
@@ -54,6 +60,7 @@ Item {
     onRunningChanged: if (running) { web.lifecycleState = WebEngineView.LifecycleState.Active; web.visible = true; still.source = "" }
         else if (!web.grabToImage(r => { if (me.running) return; still.source = r.url; still.shot = r; web.visible = false; web.lifecycleState = WebEngineView.LifecycleState.Frozen })) web.visible = false
     onOperateChanged: if (operate) web.forceActiveFocus()
+    onPickingChanged: if (picking) web.forceActiveFocus()
     WebEngineView {
         id: web
         anchors.fill: parent; url: me.ready ? me.target : "about:blank"; audioMuted: me.muted; backgroundColor: "#050708"

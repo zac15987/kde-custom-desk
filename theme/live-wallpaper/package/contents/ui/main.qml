@@ -18,12 +18,26 @@ WallpaperItem {
     readonly property bool placed: Window.window !== null && Window.window.visible
 
     readonly property var free: root.parent?.availableScreenRect   // of the desktop: without the panels
-    contextualActions: web ? [operateAction, reloadAction] : []
+    contextualActions: web ? [operateAction, pickAction, ...(cfg.WebHide ? [unhideAction] : []), reloadAction, ...siteActions] : []
+    PlasmaCore.Action { id: pickAction; text: "點選隱藏"; icon.name: "edit-select"; onTriggered: { root.operate = true; root.picking = true } }
+    PlasmaCore.Action { id: unhideAction; text: "復原上次隱藏"; icon.name: "edit-undo"; onTriggered: root.tell("unhide") }
+    // the saved pages
+    property bool picking: false     // clicking hides parts of the page
+    readonly property var sites: { try { return JSON.parse(cfg.WebSites || "[]").slice(0, 10) } catch (e) { return [] } }
+    property var siteActions: []
+    onSitesChanged: { const old = siteActions; siteActions = sites.map(s => siteAction.createObject(root, { site: s })); for (const a of old) a.destroy() }
+    Component { id: siteAction
+        PlasmaCore.Action { property var site; text: "網站：" + site.name; icon.name: site.address === root.cfg.WebAddress ? "checkmark" : "internet-web-browser"; onTriggered: root.tell("site", site.name) } }
+    // The settings are changed by the script, for all screens. Selectors come from a web page and this goes through a shell: after encoding only harmless signs are left.
+    function tell(...words) { command.connectSource("PATH=\"$HOME/.local/bin:$PATH\" custom-panel live call '" + encodeURIComponent(JSON.stringify(words)).replace(/'/g, "%27") + "' # " + Date.now()) }
+    P5.DataSource { id: command; engine: "executable"; onNewData: (source, data) => { disconnectSource(source); if (data["exit code"]) console.warn("live wallpaper:", data.stderr) } }
     PlasmaCore.Action { id: operateAction; text: "操作網頁"; icon.name: "input-mouse"; onTriggered: root.operate = true }
     PlasmaCore.Action { id: reloadAction; text: "重新載入網頁"; icon.name: "view-refresh"; onTriggered: content.item?.reload() }
+    function stopPicking() { picking = false; operate = front }
     readonly property bool front: web && cfg.WebFront
     onFrontChanged: operate = front
-    onWebChanged: if (!web) operate = false
+    onWebChanged: if (!web) operate = picking = false
+    onOperateChanged: if (!operate) picking = false
     Component.onCompleted: { operate = front; if (scene) exec.connectSource(exec.ask) }
     onSceneChanged: if (scene) exec.connectSource(exec.ask)
     readonly property string stamp: cfg.WordsStamp ?? ""
@@ -57,6 +71,9 @@ WallpaperItem {
             Binding { target: content.item; property: "zoom"; value: (root.cfg.WebZoom || 100) / 100; when: root.web && content.item?.hide !== undefined }
             Binding { target: content.item; property: "fill"; value: root.cfg.WebFill ?? false; when: content.item?.fill !== undefined }
             Binding { target: content.item; property: "room"; value: root.free && root.free.height > 0 ? root.free.y + root.free.height : root.height; when: content.item?.room !== undefined }
+            Binding { target: content.item; property: "picking"; value: root.picking; when: content.item?.picking !== undefined }
+            Connections { target: root.web ? content.item : null; ignoreUnknownSignals: true
+                function onPicked(selector) { root.tell("hide", selector) } function onUndone() { root.tell("unhide") } function onEnded() { root.stopPicking() } }
             Binding { target: content.item; property: "operate"; value: root.operate; when: content.item?.operate !== undefined }
             Binding { target: content.item; property: "store"; value: "live-wallpaper-" + root.Screen.name; when: content.item?.store !== undefined }
         }
@@ -71,5 +88,5 @@ WallpaperItem {
         onPressed: (x, y) => content.item?.press(x, y)
         onReleased: (x, y) => content.item?.release(x, y)
     }
-    OperateBar { parent: root.everything ?? root; z: 3000; visible: root.operate; onDone: root.operate = false }
+    OperateBar { parent: root.everything ?? root; z: 3000; visible: root.operate; picking: root.picking; low: content.item?.low ?? false; onDone: if (root.picking) root.stopPicking(); else root.operate = false }
 }

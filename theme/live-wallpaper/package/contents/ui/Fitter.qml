@@ -7,6 +7,9 @@ Item {
     id: me
     required property var view         // the WebEngineView
     property bool wanted: false
+    property bool held: false        // not now: the page must not move under the pointer
+    property bool missed: false
+    onHeldChanged: if (!held && missed) start()
     property real room: height       // the part above the panel
     property real zoom: 1
     readonly property real most: 3
@@ -18,7 +21,7 @@ Item {
     property int turn: 0             // answers from before a restart do not count
     property string before
     property bool isLong: false
-    function start() { turn++; ticks = calm = 0; before = ""; zoom = 1; step = wanted ? "wait" : "" }
+    function start() { if (held) { missed = true; return } missed = false; turn++; ticks = calm = 0; before = ""; zoom = 1; step = wanted ? "wait" : "" }
     onWantedChanged: start()
     onWidthChanged: start()
     onRoomChanged: start()
@@ -53,6 +56,6 @@ Item {
             else if (ticks > 40) step = ""
         }
     }
-    Timer { interval: me.step === "watch" ? 1500 : me.step === "check" ? 150 : 400; repeat: true; running: me.wanted && me.step !== "" && me.view.visible && !me.view.loading
+    Timer { interval: me.step === "watch" ? 1500 : me.step === "check" ? 150 : 400; repeat: true; running: me.wanted && !me.held && me.step !== "" && me.view.visible && !me.view.loading
         onTriggered: { me.ticks++; const turn = me.turn; me.view.runJavaScript(me.ruler, WebEngineScript.ApplicationWorld, m => { if (m && turn === me.turn) me.measured(m) }) } }
 }

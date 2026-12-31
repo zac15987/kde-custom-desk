@@ -5,6 +5,7 @@ custom-panel wallpaper network|target|boot|globe|daylight|circuit|corridor|terra
 custom-panel wallpaper status
 custom-panel live network|boot|video|web|off|status
 custom-panel live set 項目 值
+custom-panel live save [名稱] | site 名稱 | forget 名稱 | hide 選擇器 | unhide
 custom-panel words title 文字 | system 文字 | off | status
 
   network  切換到「入侵網路」
@@ -24,6 +25,9 @@ custom-panel words title 文字 | system 文字 | off | status
 
   live 內容             桌面改用動態桌布（所有螢幕）：入侵網路、開機序列、影片或網頁
   live set 項目 值      改動態桌布的設定，例如 custom-panel live set EventPace 20。項目列在 custom-panel live status
+  live save 名稱        儲存現在的網址，連同隱藏和縮放的設定。沒寫名稱就用網域
+  live site 名稱        切換到儲存的網站，live forget 名稱 則是刪除
+  live hide 選擇器      網頁多隱藏一個部分，例如 .banner。live unhide 復原最後一個
   live off              換回用動態桌布之前的桌布
 
   words title 文字      啟動畫面和桌布的大標題，例如 custom-panel words title ARCH
@@ -399,6 +403,52 @@ def live_read():
         try: own[k]=live_value(k,d['v'][k],base)
         except (KeyError,RuntimeError): own[k]=x
     own.pop('WordsStamp',None); return {'on':d['on'],'settings':own}
+# saved pages: each keeps its own way of being shown, so switching brings that back too
+SITE={'trim':'WebTrim','hide':'WebHide','zoom':'WebZoom','fill':'WebFill'}
+def live_sites(own):
+    try: l=json.loads(own['WebSites'])
+    except ValueError: l=[]
+    return [x for x in l if isinstance(x,dict) and x.get('name') and x.get('address')] if isinstance(l,list) else []
+def live_store(sites): return {'WebSites':json.dumps(sites,ensure_ascii=False)}
+def live_change(new,base):
+    """Writes settings. What is changed about a saved page is saved with it."""
+    own=live_read()['settings']; new={k:live_value(k,x,base) for k,x in new.items()}; now={**own,**new}
+    if 'WebSites' not in new:
+        sites=live_sites(own); at=next((s for s in sites if s['address']==now['WebAddress']),None)
+        if at and now['WebAddress']!=own['WebAddress']: new={**{k:live_value(k,at[f],base) for f,k in SITE.items() if f in at},**new}   # typed the address of a saved page
+        elif at and any(k in SITE.values() for k in new): at.update({f:now[k] for f,k in SITE.items()}); new|=live_store(sites)
+    live_write(new)
+def live_split(t): return [x.strip() for x in re.split(r',(?![^(]*\))',t) if x.strip()]
+def live_web(a,base):
+    """save, site, forget, hide, unhide"""
+    from urllib.parse import urlsplit
+    own=live_read()['settings']; sites=live_sites(own); arg=' '.join(a[1:]).strip()
+    if a[0]=='save':
+        address=own['WebAddress']
+        if not address: raise RuntimeError('還沒填網址。')
+        at=next((s for s in sites if s['address']==address),None); others=[s['name'] for s in sites if s is not at]
+        host=urlsplit(address if '://' in address else 'https://'+address).hostname if not address.startswith('/') else Path(address).stem
+        name=arg or (at or {}).get('name') or (host or address).removeprefix('www.'); base_name,n=name,2
+        while name in others:
+            if arg: raise RuntimeError(f'已經有一個叫「{name}」的網站。')
+            name=f'{base_name} {n}'; n+=1
+        entry={'name':name,'address':address,**{f:own[k] for f,k in SITE.items()}}
+        if at: at.update(entry)
+        else: sites.append(entry)
+        live_write(live_store(sites)); return f'已儲存「{name}」。'
+    if a[0] in('site','forget'):
+        at=next((s for s in sites if s['name']==arg),None)
+        if not at: raise RuntimeError(f'沒有儲存「{arg}」這個網站。')
+        if a[0]=='forget': sites.remove(at); live_write(live_store(sites)); return f'已刪除「{arg}」。'
+        live_write({'WebAddress':at['address'],**{k:live_value(k,at.get(f,base[k]),base) for f,k in SITE.items()}}); return f'已切換到「{arg}」。'
+    hidden=live_split(own['WebHide'])
+    if a[0]=='hide':
+        if not arg: raise RuntimeError('沒有寫要隱藏什麼。')
+        hidden+=[x for x in live_split(arg) if x not in hidden]; told=f'已隱藏 {arg}'
+    else:
+        if not hidden: return '沒有可以復原的。'
+        told=f'已恢復 {hidden.pop()}'
+    live_change({'WebHide':', '.join(hidden)},base); return told
 def live_restore(keep):
     old=keep.pop('live',None) or {}
     plasma_script('const t=%s; for (const d of desktops()) if (d.wallpaperPlugin==%s) { d.wallpaperPlugin=t[d.id]||"org.kde.image"; d.reloadConfig() }'%(json.dumps(old),json.dumps(LIVE)))
@@ -420,7 +470,11 @@ def live_wallpaper(a):
             live_write({'Content':a[0]},True); done=f'桌面已換成動態桌布「{LIVES[a[0]]}」。'
         elif len(a)==3 and a[0]=='set' or len(a)==2 and a[0]=='set-json':   # set-json: for the settings app
             base=live_defaults(); new=json.loads(a[1]) if a[0]=='set-json' else {a[1]:a[2]}
-            live_write({k:live_value(k,x,base) for k,x in new.items()}); print('已儲存'); return
+            live_change(new,base); print('已儲存'); return
+        elif a and a[0] in('save','site','forget','hide','unhide'): print(live_web(a,live_defaults())); return
+        elif len(a)==2 and a[0]=='call':   # for the desktop's menu, where the text went through a shell: JSON, percent-encoded
+            from urllib.parse import unquote
+            print(live_web([str(x) for x in json.loads(unquote(a[1]))],live_defaults())); return
         else: sys.exit(__doc__)
         STATE.mkdir(parents=True,exist_ok=True); WALLS.write_text(json.dumps(keep,ensure_ascii=False)); print(done)
     except (RuntimeError,ValueError,subprocess.TimeoutExpired) as e: sys.exit(str(e))

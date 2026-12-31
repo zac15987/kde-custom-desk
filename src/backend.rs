@@ -54,6 +54,9 @@ pub mod ffi {
         /// writes some settings of the live wallpaper; one in use follows at once
         #[qinvokable]
         fn write_live(self: Pin<&mut Backend>, json: &QString);
+        /// `args`: a JSON list for `custom-panel live`, such as ["site", "name"], or an empty one; `json`: settings to write first
+        #[qinvokable]
+        fn ask_live(self: Pin<&mut Backend>, args: &QString, json: &QString);
         /// asks again: the desktop has its own page for the same settings
         #[qinvokable]
         fn read_live(self: Pin<&mut Backend>);
@@ -266,6 +269,27 @@ impl ffi::Backend {
                     me.as_mut().set_walls(QString::from(&v));
                 }
                 me.as_mut().set_busy(false);
+                match done {
+                    Ok(text) => me.say(&text, false),
+                    Err(e) => me.say(&e, true),
+                }
+            });
+        });
+    }
+
+    fn ask_live(self: Pin<&mut Self>, args: &QString, json: &QString) {
+        let args: Vec<String> = serde_json::from_str(&args.to_string()).unwrap_or_default();
+        let (qt, json) = (self.qt_thread(), json.to_string());
+        std::thread::spawn(move || {
+            let mut done = if json == "{}" { Ok(String::new()) } else { custom_panel(&["live", "set-json", &json]) };
+            if done.is_ok() && !args.is_empty() {
+                done = custom_panel(&std::iter::once("live").chain(args.iter().map(String::as_str)).collect::<Vec<_>>());
+            }
+            let now = custom_panel(&["live", "current"]);
+            let _ = qt.queue(move |mut me| {
+                if let Ok(v) = now {
+                    me.as_mut().set_live(QString::from(&v));
+                }
                 match done {
                     Ok(text) => me.say(&text, false),
                     Err(e) => me.say(&e, true),

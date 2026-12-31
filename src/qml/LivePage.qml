@@ -23,6 +23,9 @@ RowLayout {
     readonly property bool loaded: own.Content !== undefined
     readonly property bool using: now.on && own.Content === pick
     readonly property string missing: pick === "video" && !own.VideoFile ? "先選一個影片檔" : pick === "web" && !own.WebAddress ? "先填網址或選 HTML 檔" : ""
+    readonly property var sites: { try { return JSON.parse(own.WebSites ?? "[]") } catch (e) { return [] } }
+    readonly property bool saved: sites.some(s => s.address === own.WebAddress)
+    function ask(...args) { backend.askLive(JSON.stringify(args), take()) }
     readonly property var events: (own.Events ?? "").split(",").filter(k => k)
     onNowChanged: if (now.settings) { own = Object.assign({}, now.settings, unsaved); if (!known) { known = true; pick = own.Content } }
     onVisibleChanged: if (visible) backend.readLive()
@@ -30,7 +33,7 @@ RowLayout {
     function take() { later.stop(); const json = JSON.stringify(unsaved); unsaved = {}; return json }
     function saveNow() { if (later.running) backend.writeLive(take()) }
     function path(url) { return decodeURIComponent(url.toString().replace(/^file:\/\//, "")) }
-    Timer { id: later; interval: 400; onTriggered: page.backend.writeLive(page.take()) }
+    Timer { id: later; interval: 400; onTriggered: if ("WebAddress" in page.unsaved) page.ask(); else page.backend.writeLive(page.take()) }
     spacing: 0
 
     component Head: Controls.Label { font.bold: true; Layout.topMargin: Kirigami.Units.largeSpacing }
@@ -153,13 +156,23 @@ RowLayout {
                 Address { visible: page.pick === "video"; key: "VideoFile"; hint: "影片檔"; filters: ["影片 (*.mp4 *.webm *.mkv *.mov *.avi *.m4v)"] }
                 Controls.Switch { visible: page.pick === "video"; text: "顯示完整畫面（可能有黑邊）"; checked: page.own.VideoFit ?? false; onToggled: page.set("VideoFit", checked) }
                 Address { visible: page.pick === "web"; key: "WebAddress"; hint: "網址或 HTML 檔"; filters: ["網頁 (*.html *.htm)"] }
+                RowLayout { visible: page.pick === "web"; Layout.fillWidth: true
+                    Controls.TextField { id: siteName; Layout.fillWidth: true; maximumLength: 30; placeholderText: page.saved ? "新的名稱" : "名稱（可不填）"; Accessible.name: "網站名稱"; onAccepted: if (keep.enabled) keep.clicked() }
+                    Controls.Button { id: keep; icon.name: page.saved ? "edit-rename" : "bookmark-new"; text: page.saved ? "改名" : "儲存網站"; enabled: !!page.own.WebAddress && (!page.saved || siteName.text.trim() !== "")
+                        onClicked: { const name = siteName.text.trim(); if (name) page.ask("save", name); else page.ask("save"); siteName.clear() } } }
+                Repeater { model: page.pick === "web" ? page.sites : []
+                    RowLayout { id: site; required property var modelData; Layout.fillWidth: true; spacing: 0
+                        Controls.ItemDelegate { Layout.fillWidth: true; text: site.modelData.name; icon.name: "internet-web-browser"; highlighted: page.own.WebAddress === site.modelData.address; Accessible.onPressAction: clicked()
+                            Controls.ToolTip.visible: hovered; Controls.ToolTip.delay: 600; Controls.ToolTip.text: site.modelData.address
+                            onClicked: page.ask("site", site.modelData.name) }
+                        Controls.ToolButton { icon.name: "edit-delete"; display: Controls.AbstractButton.IconOnly; text: "刪除「" + site.modelData.name + "」"; Controls.ToolTip.visible: hovered; Controls.ToolTip.text: text; onClicked: page.ask("forget", site.modelData.name) } } }
                 Controls.Switch { visible: page.pick === "web"; text: "隱藏頁首和頁尾"; checked: page.own.WebTrim ?? false; onToggled: page.set("WebTrim", checked) }
                 Controls.Switch { visible: page.pick === "web"; text: "自動填滿（依內容決定縮放）"; checked: page.own.WebFill ?? false; onToggled: page.set("WebFill", checked) }
                 Line { visible: page.pick === "web"; enabled: !page.own.WebFill; label: "縮放"; from: 50; to: 300; step: 10; value: page.own.WebZoom ?? 100; says: page.own.WebFill ? "自動" : value + "%"; onPicked: v => page.set("WebZoom", v) }
                 Controls.TextField { visible: page.pick === "web"; Layout.fillWidth: true; text: page.own.WebHide ?? ""; placeholderText: "另外隱藏（CSS 選擇器，用逗號分開）"; Accessible.name: "另外隱藏的部分"; onEditingFinished: page.set("WebHide", text.trim()) }
                 Controls.Switch { visible: page.pick === "web"; text: "一直可以操作（會蓋住桌面圖示）"; checked: page.own.WebFront ?? false; onToggled: page.set("WebFront", checked) }
                 Controls.Label { visible: page.pick === "web"; opacity: .75; wrapMode: Text.Wrap; Layout.fillWidth: true
-                    text: "關閉時網頁在圖示後面，仍收得到滑鼠移動和點擊。要打字或捲動，在桌面按右鍵選「操作網頁」，結束時把滑鼠移到螢幕上緣。" }
+                    text: "關閉時網頁在圖示後面，仍收得到滑鼠移動和點擊。要打字或捲動，在桌面按右鍵選「操作網頁」，結束時把滑鼠移到螢幕上緣。右鍵選單也能切換儲存的網站，或用「點選隱藏」直接點掉不要的部分。" }
                 Controls.Switch { visible: !page.scene; text: "靜音"; checked: page.own.Muted ?? true; onToggled: page.set("Muted", checked) }
                 Line { visible: page.pick === "video"; enabled: !page.own.Muted; label: "音量"; from: 0; to: 100; step: 5; value: page.own.Volume ?? 60; says: value + "%"; onPicked: v => page.set("Volume", v) }
 

@@ -23,6 +23,7 @@ Kirigami.FormLayout {
     property alias cfg_WebHide: hide.text
     property alias cfg_WebZoom: zoom.value
     property alias cfg_WebFill: fill.checked
+    property string cfg_WebSites
     property alias cfg_Muted: muted.checked
     property alias cfg_Volume: volume.value
     property string cfg_OnFocused
