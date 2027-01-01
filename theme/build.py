@@ -70,7 +70,7 @@ def pattern(v):
                     A=p1 if p1[0]>=0 else (0,y(0)); B=p2 if p2[0]<=W else (W,y(W))
                     body+=f'<path d="M{A[0]:.1f} {A[1]:.1f}L{B[0]:.1f} {B[1]:.1f}" stroke="#8fa3af" stroke-opacity=".5" stroke-width="1.2"/>'
         for x,y in pts[1:n]: body+=f'<rect x="{x-2.5:.1f}" y="{y-2.5}" width="5" height="5" fill="{L}" fill-opacity=".8"/>'
-    if v=='target': body+=f'<rect y="{H//2}" width="{W}" height="1" fill="{L}" fill-opacity=".35"/>'+''.join(f'<rect x="{x}" y="{H//2-3}" width="7" height="7" fill="{K}" stroke="{L}" stroke-opacity=".5"/>' for x in (60,300))
+    if v=='target': body+=f'<rect y="{H//2}" width="{W}" height="1" fill="{L}" fill-opacity=".35"/>'   # only the line: a box on it would end up half behind some icon
     if v=='boot': body+=''.join(f'<rect x="{x}" y="{y}" width="1.500" height="1.500" fill="#5c6a74" fill-opacity=".55"/>' for x in range(4,W,8) for y in range(5,H,8))
     if v=='network': NET=[[round(x,1),y] for x,y in pts[:n]]
     return svg(W,H,body)
@@ -109,16 +109,18 @@ for v,n in(('network','入侵網路'),('target','目標檔案'),('boot','開機�
     w(d+'widgets/panel-background.svg',panelbg(v)); w(f'plasma/plasmoids/local.custompanel/contents/ui/img/pattern-{v}.svg',pattern(v)); w(d+'widgets/tasks.svg',tasks(v))
     w(f'plasma/plasmoids/local.custompanel/contents/ui/img/emblem-{v}-base.svg',emblem(v))
 for k,i in PI.items(): w(f'plasma/plasmoids/local.custompanel/contents/ui/img/{k}.svg',svg(24,24,f'<g fill="none" stroke="{C}" stroke-width="2" stroke-linejoin="round">{i}</g>'))
-w('plasma/plasmoids/local.custompanel/contents/ui/img/marks.svg',svg(60,46,''.join(f'<rect x="{2+i*7}" y="{4+j*7}" width="2" height="2" fill="#8fa3af"/>' for i in range(8) for j in range(4))+''.join(f'<path d="M{2+i*11} 38l5 5M{7+i*11} 38l-5 5" stroke="#8fa3af" stroke-width="1.500"/>' for i in range(5))))
-w('plasma/plasmoids/local.custompanel/contents/ui/img/marks-hot.svg',svg(60,46,''.join(f'<rect x="{2+i*7}" y="{4+j*7}" width="2" height="2" fill="#12c8f4"/>' for i in range(8) for j in range(4))+''.join(f'<path d="M{2+i*11} 38l5 5M{7+i*11} 38l-5 5" stroke="#12c8f4" stroke-width="1.500"/>' for i in range(5))))
+# the decoration of "target". The line of the background and the packets run through the middle (y 19 to 27): only the box that sits on the line may be there
+def marks(c): return svg(60,46,''.join(f'<rect x="{2+i*7}" y="{2+j*6}" width="2" height="2" fill="{c}"/>' for i in range(8) for j in range(3))+''.join(f'<path d="M{2+i*11} 34l5 5M{7+i*11} 34l-5 5" stroke="{c}" stroke-width="1.500"/>' for i in range(5))+f'<rect x="23" y="19.5" width="7" height="7" fill="{K}" stroke="{c}" stroke-opacity=".8"/>')
+for f,c in(('marks','#8fa3af'),('marks-hot',C)): w(f'plasma/plasmoids/local.custompanel/contents/ui/img/{f}.svg',marks(c))
 w('plasma/plasmoids/local.custompanel/contents/ui/img/net.js','.pragma library\nvar points='+json.dumps(NET)+'\n')
 # the layers each splash screen shows (SplashView.qml)
-ART={'sequence':'','network':'network-first.jpg network.jpg network-ink.png network-rest.png','target':'target-first.jpg target.jpg target-ink.png target-rest.png','boot':'boot.jpg boot-ink.png boot-rest.png','daylight':'daylight.jpg daylight-first.jpg daylight-when.png daylight-ink.png daylight-rest.png wave.qsb','reactor':'reactor-ink.png reactor-rest.png'}
+ART={'sequence':'','network':'network-first.jpg network.jpg network-ink.png network-rest.png network-title.png title.ttf title-OFL.txt','target':'target-first.jpg target.jpg target-ink.png target-rest.png target-host.png target-profile.png','boot':'boot.jpg boot-ink.png boot-rest.png boot-title.png title.ttf title-OFL.txt','daylight':'daylight.jpg daylight-first.jpg daylight-when.png daylight-ink.png daylight-rest.png wave.qsb','reactor':'reactor-key.jpg reactor-coil.jpg reactor-cells.jpg reactor-core.jpg reactor-ink.png reactor-rest.png reactor.qsb'}
 for v,n in(('sequence','幾何序列'),('network','入侵網路'),('target','目標檔案'),('daylight','白晝城市'),('boot','開機序列'),('reactor','反應爐')):
     d=f'plasma/look-and-feel/local.custompanel.splash.{v}/'; src=os.path.join(HERE,'splash')
     w(d+'metadata.json',json.dumps({"KPackageStructure":"Plasma/LookAndFeel","KPlugin":{"Id":f"local.custompanel.splash.{v}","Name":f"KDE Custom Desk {n}","Description":"Animated splash screen","License":"MIT","Version":"1.0"},"X-Plasma-APIVersion":"2"},ensure_ascii=False,indent=2))
     w(d+'contents/splash/Splash.qml',open(os.path.join(src,'Splash.qml')).read().replace('@KIND@',v))
-    for f in('SplashView.qml','SplashClock.qml','splash.js','scenes.js','emblems.js'): shutil.copy(os.path.join(src,f),os.path.join(OUT,d,'contents/splash',f))
+    for f in('SplashView.qml','SplashClock.qml','Lettering.qml','lettering.js','splash.js','scenes.js','emblems.js'): shutil.copy(os.path.join(src,f),os.path.join(OUT,d,'contents/splash',f))
+    w(d+'contents/splash/words.js','.pragma library\n// written by `custom-panel words`\nconst words = {}\n')
     os.makedirs(os.path.join(OUT,d,'contents/splash/art'),exist_ok=True)
     for f in ART[v].split(): shutil.copy(os.path.join(src,'art',f),os.path.join(OUT,d,'contents/splash/art',f))
     os.makedirs(os.path.join(OUT,d,'contents/previews'),exist_ok=True); shutil.copy(os.path.join(src,f'previews/{v}.png'),os.path.join(OUT,d,'contents/previews/splash.png'))

@@ -1,14 +1,16 @@
 import QtQuick
 import QtQuick.Window
 import "splash.js" as Splash
+import "lettering.js" as Letters
 // Draws one splash screen at the moment its clock shows. From back to front: the wallpaper's picture, moving light on a canvas, the lettering in tiles.
 Item {
     id: view
     required property string kind
     required property SplashClock clock
+    property var words: ({})                     // { title, system }, see lettering.js
     property url art: Qt.resolvedUrl("art/")     // the folder with the layers
     // The canvas is painted by the CPU, so a 4K screen would stutter: draw at most this many pixels across (thin lines are cheap) and let the GPU enlarge it
-    property int sharpness: kind === "reactor" ? 1440 : 1920
+    property int sharpness: 1920
     readonly property real zoom: Math.max(1, width * Screen.devicePixelRatio / sharpness)
     readonly property var look: Splash.find(kind)
     readonly property var scene: Splash.scene(kind)
@@ -16,9 +18,12 @@ Item {
     readonly property bool wave: !!look.art && !!look.art.wave   // the wave uncovers the desktop, other pictures fade so that the wallpaper takes over
     readonly property bool whole: wave && clock.leaving >= clock.length - .01   // played to the end: the wallpaper's labels are all there
     readonly property real cover: wave ? 1 : Math.max(0, 1 - clock.end * 1.5)
+    readonly property bool film: !!look.film && GraphicsInfo.api !== GraphicsInfo.Software   // the machine and its light come from reactor.frag, canvas and tiles are its instruments
+    readonly property real end: film ? 0 : clock.end               // ... and the light takes them away
     signal painted()
     opacity: clock.fade; clip: true
     onKindChanged: canvas.requestPaint()
+    onWordsChanged: canvas.requestPaint()
     Connections { target: view.clock; function onTicked() { canvas.requestPaint() } }
 
     // a layer covers the sheet the wallpaper is drawn on, 1920 x 1080
@@ -26,6 +31,7 @@ Item {
     component Sheet: Item { width: 1920; height: 1080; anchors.centerIn: parent; scale: Math.max(view.width / 1920, view.height / 1080) }
 
     Rectangle { anchors.fill: parent; color: "#050708"; visible: !!view.look.art && !(view.wave && view.clock.end > 0); opacity: view.cover }
+    Rectangle { anchors.fill: parent; color: "black"; visible: !!view.look.film && !(exposure.item && exposure.item.ready && view.film); opacity: view.film ? (view.clock.end > 0 ? 0 : 1) : view.cover }
     Sheet {
         id: ground
         visible: !!view.look.art; opacity: view.cover * (view.look.art && view.look.art.first ? 1 : Math.min(1, view.t / .35))
@@ -74,43 +80,74 @@ Item {
             }
         }
     }
-    Canvas {
-        id: canvas
-        width: Math.ceil(view.width / view.zoom); height: Math.ceil(view.height / view.zoom)
-        scale: view.zoom; transformOrigin: Item.TopLeft; smooth: true
-        // not Threaded: that queues frames, so a busy machine shows ever older ones and the ending is never seen
-        renderStrategy: Canvas.Cooperative
-        onPaint: Splash.draw(getContext("2d"), width, height, view.kind, view.clock.time, view.clock.progress, view.clock.step, view.clock.end)
-        onPainted: view.painted()
-    }
-    Sheet {
-        Loader {
-            active: !!view.scene; anchors.fill: parent; visible: !(view.whole && view.clock.end > 0)   // the wave carries them off
-            sourceComponent: Item {
-                Layer { source: view.art + view.kind + "-rest.png"; opacity: (view.look.art && view.look.art.wave ? Splash.cl((view.clock.progress - .84) * 12) : 1) * Math.max(0, Math.min(1, (view.t - (view.look.art && view.look.art.rest || .9)) / .4)) * Math.max(0, 1 - view.clock.end * 2) }
-                Repeater {
-                    model: view.scene ? view.scene.tiles : []
-                    Item {
-                        id: tile
-                        required property var modelData
-                        required property int index
-                        readonly property string fx: modelData[4]
-                        readonly property real k: Splash.shown(modelData, view.t, view.clock.progress, view.clock.end, index)
-                        readonly property real eased: 1 - Math.pow(1 - k, 3)
-                        x: modelData[0]; y: modelData[1]; height: fx === "build" ? 28 + (modelData[3] - 28) * Math.max(0, (k - .4) / .6) : modelData[3]
-                        width: modelData[2] * (fx === "wipe" || fx === "slide" ? eased : fx === "build" ? Math.min(1, k / .35) : 1)
-                        visible: k > 0; clip: true; opacity: Splash.blink(modelData, k, view.t)
-                        // "bar": a white block runs across and leaves the title behind
-                        Item { visible: tile.fx === "bar"; width: tile.modelData[2] * Math.max(0, (tile.k - .45) / .55); height: tile.height; clip: true
-                            Layer { x: -tile.x; y: -tile.y; source: tile.fx === "bar" ? view.art + view.kind + "-ink.png" : "" } }
-                        Rectangle { visible: tile.fx === "bar" && tile.k < 1; y: tile.height > 180 ? 20 : tile.height > 112 ? 12 : 0; height: tile.height > 180 ? 140 : Math.min(112, tile.height); color: "white"
-                            x: tile.modelData[2] * Math.max(0, (tile.k - .45) / .55); width: tile.modelData[2] * Math.min(1, tile.k / .4) - x }
-                        // "build": the edge of the falling blind glows
-                        Layer { visible: tile.fx !== "bar"; x: -tile.x; y: -tile.y; source: view.art + view.kind + "-ink.png" }
-                        Rectangle { visible: tile.fx === "build" && tile.k > .4 && tile.k < 1; x: 6; width: tile.width - 12; height: 3; y: tile.height - 3; color: "#12c8f4" }
+    Item {
+        id: front; anchors.fill: parent; opacity: view.look.film && !view.film ? view.cover : 1   // without a GPU: only the instruments
+        Canvas {
+            id: canvas
+            width: Math.ceil(view.width / view.zoom); height: Math.ceil(view.height / view.zoom)
+            scale: view.zoom; transformOrigin: Item.TopLeft; smooth: true
+            // not Threaded: that queues frames, so a busy machine shows ever older ones and the ending is never seen
+            renderStrategy: Canvas.Cooperative
+            onPaint: Splash.draw(getContext("2d"), width, height, view.kind, view.clock.time, view.clock.progress, view.clock.step, view.end, view.words)
+            onPainted: view.painted()
+        }
+        Sheet {
+            Loader {
+                active: !!view.scene; anchors.fill: parent; visible: !(view.whole && view.clock.end > 0)   // the wave carries them off
+                sourceComponent: Item {
+                    Layer { source: view.art + view.kind + "-rest.png"; opacity: (view.look.art && view.look.art.wave ? Splash.cl((view.clock.progress - .84) * 12) : 1) * Math.max(0, Math.min(1, (view.t - (view.look.art && view.look.art.rest || .9)) / .4)) * Math.max(0, 1 - view.end * 2) }
+                    Repeater {
+                        model: view.scene ? view.scene.tiles : []
+                        Item {
+                            id: tile
+                            required property var modelData
+                            required property int index
+                            readonly property string part: Letters.of(view.kind, modelData)    // the words in here that people can change
+                            readonly property var q: part && part !== "profile" && said.item ? said.item.box : modelData
+                            readonly property string fx: modelData[4]
+                            readonly property real k: Splash.shown(modelData, view.t, view.clock.progress, view.end, index)
+                            readonly property real eased: 1 - Math.pow(1 - k, 3)
+                            x: q[0]; y: q[1]; height: fx === "build" ? 28 + (q[3] - 28) * Math.max(0, (k - .4) / .6) : q[3]
+                            width: q[2] * (fx === "wipe" || fx === "slide" ? eased : fx === "build" ? Math.min(1, k / .35) : 1)
+                            visible: k > 0; clip: true; opacity: Splash.blink(modelData, k, view.t)
+                            // "bar": a white block runs across and leaves the title behind
+                            Item { width: tile.fx === "bar" ? tile.q[2] * Math.max(0, (tile.k - .45) / .55) : tile.width; height: tile.height; clip: tile.fx === "bar"
+                                Layer { x: -tile.x; y: -tile.y; source: view.art + view.kind + "-ink.png" }
+                                Loader { id: said; active: !!tile.part; x: -tile.x; y: -tile.y
+                                    sourceComponent: Lettering { kind: view.kind; part: tile.part; words: view.words; art: view.art; detail: Math.max(.25, Math.min(2, view.width * Screen.devicePixelRatio / 1920)) } } }
+                            Rectangle { visible: tile.fx === "bar" && tile.k < 1; y: tile.height > 180 ? 20 : tile.height > 112 ? 12 : 0; height: tile.height > 180 ? 140 : Math.min(112, tile.height); color: "white"
+                                x: tile.q[2] * Math.max(0, (tile.k - .45) / .55); width: tile.q[2] * Math.min(1, tile.k / .4) - x }
+                            // "build": the edge of the falling blind glows
+                            Rectangle { visible: tile.fx === "build" && tile.k > .4 && tile.k < 1; x: 6; width: tile.width - 12; height: 3; y: tile.height - 3; color: "#12c8f4" }
+                        }
                     }
                 }
             }
+        }
+    }
+    Loader {
+        id: exposure
+        active: view.film; anchors.fill: parent
+        sourceComponent: ShaderEffect {
+            component Lit: Image { visible: false; asynchronous: true; mipmap: true; sourceSize.width: Math.min(2560, Math.max(320, Math.ceil(view.width * Screen.devicePixelRatio * 1.1))) }
+            readonly property bool ready: key.status === Image.Ready && coil.status === Image.Ready && cells.status === Image.Ready && core.status === Image.Ready
+            readonly property var now: Splash.light(view.t, view.clock.progress, view.clock.end)
+            property real time: view.t
+            property real charge: now.charge
+            property real feed: now.feed
+            property real power: now.power
+            property real flood: now.flood
+            property real since: now.since
+            property real room: now.room
+            property real gone: now.gone
+            property size span: { const z = Math.max(view.width / 1920, view.height / 1080) * 100; return Qt.size(view.width / z, view.height / z) }
+            property var hud: ShaderEffectSource { sourceItem: front; hideSource: true; visible: false }
+            property var key: Lit { source: view.art + "reactor-key.jpg" }
+            property var coil: Lit { source: view.art + "reactor-coil.jpg" }
+            property var cells: Lit { source: view.art + "reactor-cells.jpg" }
+            property var core: Lit { source: view.art + "reactor-core.jpg" }
+            visible: ready && view.clock.end < 1
+            fragmentShader: view.art + "reactor.qsb"
         }
     }
 }

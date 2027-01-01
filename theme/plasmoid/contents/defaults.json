@@ -2,6 +2,7 @@
   "fps": 30,
   "battery_saver": true,
   "splash": { "sound": false, "volume": 1.0 },
+  "words": { "title": "", "system": "" },
   "themes": {
     "network": { "icon": "dial", "animate": true, "idle": true, "speed": 1.0, "glow": 0.8, "pulse": 8, "opacity": 0.76 },
     "target": { "icon": "crosshair", "animate": true, "idle": true, "speed": 1.0, "glow": 0.8, "pulse": 8, "opacity": 0.76 },

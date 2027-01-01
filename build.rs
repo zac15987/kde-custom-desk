@@ -10,9 +10,15 @@ fn main() {
         "src/qml/SplashPage.qml",
         "src/qml/SplashView.qml",
         "src/qml/SplashClock.qml",
+        "src/qml/Lettering.qml",
+        "src/qml/lettering.js",
+        "src/qml/Poster.qml",
+        "src/qml/Export.qml",
+        "src/qml/WordsRow.qml",
         "src/qml/splash.js",
         "src/qml/scenes.js",
         "src/qml/WallpaperPage.qml",
+        "src/qml/LivePage.qml",
     ]))
     .files(["src/backend.rs", "src/player.rs"])
     .qt_module("DBus")

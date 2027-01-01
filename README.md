@@ -1,6 +1,6 @@
 # kde-custom-desk
 
-自製的 KDE Plasma 桌面套件：可切換的面板外觀、15 種會動的啟動器圖示、6 款有音效的登入啟動畫面、9 張 4K 桌布，附一個用 Rust 寫的設定程式。目前有三款《Watch Dogs》風格的外觀，圖形都是自己重畫的，沒有使用遊戲的標誌或素材。
+自製的 KDE Plasma 桌面套件：可切換的面板外觀、15 種會動的啟動器圖示、6 款有音效的登入啟動畫面、9 張 4K 桌布、會動的互動桌布，附一個用 Rust 寫的設定程式。目前有三款《Watch Dogs》風格的外觀，圖形都是自己重畫的，沒有使用遊戲的標誌或素材。
 
 ![三款面板：入侵網路、目標檔案、開機序列](docs/panels.png)
 
@@ -53,6 +53,20 @@ custom-panel splash status        # 看目前是哪一款
 
 款式：`sequence` 幾何序列、`network` 入侵網路、`target` 目標檔案、`daylight` 白晝城市（由暗轉亮）、`boot` 開機序列、`reactor` 反應爐。和面板分開設定，`custom-panel off` 不會動到它。
 
+## 自訂文字
+
+啟動畫面和桌布上的大標題（原本是 PLASMA 或 CACHYOS）和系統名稱都可以改。在「啟動畫面」或「桌布」分頁輸入，預覽會立刻更新，按「套用文字」才寫進檔案。也可以用指令：
+
+```sh
+custom-panel words title ARCH      # 大標題，最多 16 個字
+custom-panel words system Arch     # 小字裡的系統名稱，不設定就自動偵測
+custom-panel words off             # 兩個都改回預設
+custom-panel words status          # 看目前的文字
+```
+
+- 有標題的是幾何序列、入侵網路和開機序列；目標檔案只有系統名稱。其他款沒有這些字。
+- 使用中的桌面和鎖定畫面會一起更新。登入畫面需要密碼，要在「桌布」分頁再按一次「套用」。
+
 ## 桌布
 
 九張 3840×2160 的桌布，在設定程式的「桌布」分頁選，可以分別用在桌面、鎖定畫面和登入畫面。
@@ -70,6 +84,27 @@ custom-panel wallpaper status             # 看目前各用哪一張
 - 獨立的主題：`globe` 全球連線（從台灣出發）、`circuit` 電路核心、`corridor` 機房走道、`terrain` 等高線、`signal` 訊號山脊。
 - 登入畫面只支援 Plasma Login Manager（Plasma 6.6 起的登入程式），不支援 SDDM。
 
+## 動態桌布
+
+桌面可以改用會動的桌布，在設定程式的「動態桌布」分頁選，有即時預覽。內容有四種：
+
+- 「入侵網路」「開機序列」：會跟著滑鼠反應，並隨機發生衝擊波、放電、斷電等事件。開機序列的六個面板是這台電腦的真實數值。
+- 影片：循環播放，可以有聲音。
+- 網頁：網址或本機的 HTML 檔，滑鼠和鍵盤都能用。可以隱藏頁首和頁尾、縮放或自動填滿螢幕，或用 CSS 選擇器隱藏其他部分。需要 `qt6-webengine`。
+
+```fish
+custom-panel live boot                # network、boot、video、web，所有螢幕，立刻生效
+custom-panel live set EventPace 20    # 改設定，項目用 status 看
+custom-panel live status
+custom-panel live save 儀表板         # 儲存現在的網址和隱藏、縮放設定，之後用 live site 儀表板 切換
+custom-panel live off                 # 換回之前的桌布
+```
+
+- 有視窗最大化、全螢幕、鎖定畫面或使用電池時預設會暫停，每一項都可以改。
+- 網頁：在桌面按右鍵可以切換儲存的網站；選「點選隱藏」再點網頁上不要的部分，就會隱藏並記住。每個儲存的網站各自記住隱藏和縮放的設定。
+- 設定存在 Plasma 裡，和桌面右鍵的桌布設定是同一份。想讓每個螢幕不同，用桌面右鍵的設定。
+- 開機序列會顯示正在執行的程式名稱，截圖或分享螢幕前可以在設定裡關掉。
+
 ## 設定
 
 三款面板各有一份設定，在設定程式裡調整會立刻出現在面板上，不用重新啟動。存在 `~/.config/custom-panel/config.json`，沒寫到或寫錯的項目用預設值（`theme/plasmoid/contents/defaults.json`）。
@@ -85,6 +120,7 @@ custom-panel wallpaper status             # 看目前各用哪一張
 | `opacity` | 0.2～1 | 面板背景濃度 |
 | `fps`（共用） | 10～60 | 圖示每秒更新幾次 |
 | `battery_saver`（共用） | 開關 | 用電池時停止平時運轉，只留脈衝 |
+| `words.title`、`words.system`（共用） | 最多 16、20 個字 | 啟動畫面和桌布的標題、系統名稱，空白就用預設 |
 | `splash.sound`、`splash.volume`（共用） | 開關、0～1 | 啟動畫面的音效和音量，預設關閉 |
 
 CPU 用量（單一核心，實際桌面「目標檔案」量 14 秒）：平時運轉關閉 3.5%，開啟（每秒 30 格）7.5%。
@@ -101,10 +137,12 @@ CPU 用量（單一核心，實際桌面「目標檔案」量 14 秒）：平時
 | `theme/plasmoid/contents/ui/Preview.qml` | 設定程式上方的三款預覽，用面板自己的元件組成，從安裝位置載入 |
 | `theme/splash/` | 啟動畫面。`splash.js` 是畫法，`SplashClock.qml` 是時間軸，Plasma、播放器和設定程式共用 |
 | `src/player.rs`、`src/qml/Player.qml` | 「播完再進入」用的播放器 |
+| `theme/live-wallpaper/` | 動態桌布的 Plasma 外掛，做法和測試方式在 [docs/live-wallpaper.md](docs/live-wallpaper.md) |
 | `theme/wallpapers/` | 九張 3840×2160 桌布 |
-| `theme/art/` | 產生桌布和啟動畫面圖層的程式。`render.sh` 約 4 分鐘重畫全部，需要 Blender、Pillow、numpy、pycairo。`extra.py` 畫獨立主題和白晝城市，`hall.py` 是機房的 3D 場景，`chicago.sh` 用 [watch-dogs-fanmade](https://github.com/zac15987/watch-dogs-fanmade) 的城市模型產生 `chicago/`：白天由 `chicago.py`（Blender）算圖，夜晚從網頁截圖（結果已收在專案裡，平常不用跑） |
+| `theme/art/` | 產生桌布和啟動畫面圖層的程式。`render.sh` 約 5 分鐘重畫全部，需要 Blender、Pillow、numpy、pycairo。`extra.py` 畫獨立主題和白晝城市，`hall.py` 是機房的 3D 場景，`reactor.py` 是反應爐的 3D 模型，`chicago.sh` 用 [watch-dogs-fanmade](https://github.com/zac15987/watch-dogs-fanmade) 的城市模型產生 `chicago/`：白天由 `chicago.py`（Blender）算圖，夜晚從網頁截圖（結果已收在專案裡，平常不用跑） |
+| `theme/splash/lettering.js`、`Lettering.qml` | 畫可以自訂的文字，啟動畫面、預覽和桌布共用。標題字型 `art/title.ttf` 是 Open Sans 改名的子集（[OFL](theme/splash/art/title-OFL.txt)） |
 | `theme/sounds/` | 啟動畫面的音效，由 `theme/art/sounds.py` 合成（需要 numpy、ffmpeg，約 10 秒）。`src/sound.rs` 負責播放，做法和研究紀錄在 [docs/sound-study.md](docs/sound-study.md) |
-| `theme/splash/wave.frag` | 白晝城市的掃描波。改過要用 `qsb` 重新編譯成 `art/wave.qsb`：`/usr/lib/qt6/bin/qsb --glsl "100 es,120,150" --hlsl 50 --msl 12 -o theme/splash/art/wave.qsb theme/splash/wave.frag` |
+| `theme/splash/wave.frag`、`reactor.frag` | 白晝城市的掃描波、反應爐的打光與曝光。改過要用 `qsb` 重新編譯成 `art/` 裡同名的 `.qsb`：`/usr/lib/qt6/bin/qsb --glsl "100 es,120,150" --hlsl 50 --msl 12 -o theme/splash/art/reactor.qsb theme/splash/reactor.frag` |
 | `src/login.cpp` | 透過 KDE 的授權機制更換登入畫面的桌布 |
 
 ### 新增圖示

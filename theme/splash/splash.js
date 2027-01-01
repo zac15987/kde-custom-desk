@@ -1,12 +1,13 @@
 .pragma library
 .import "emblems.js" as Emblems
 .import "scenes.js" as Scenes
+.import "lettering.js" as Letters
 // The five splash screens, drawn on a Canvas. Shared by Plasma's own splash, our player and the settings app.
 // Each draws one frame from: t = seconds since the start, p = how far the login is (0..1), n = login steps done (3, 4, 5).
 // Space is 1600 x 1000 with the centre at 0,0, or for the ones with `art` the wallpaper's sheet, 1920 x 1080. Everything must look right at any moment, because Plasma can end it at any time.
 const C = '#12c8f4', W = '#fff', S = '#8fa3af', K = '#050708', TAU = Math.PI * 2
 const { sin, cos, min, max, floor, abs, exp, PI } = Math
-let c
+let c, words = {}   // words: what the user chose, see lettering.js
 const cl = v => max(0, min(1, v)), seg = (t, a, b) => cl((t - a) / (b - a)), out = v => 1 - (1 - cl(v)) ** 3, io = v => (v = cl(v)) < .5 ? 4 * v ** 3 : 1 - (-2 * v + 2) ** 3 / 2
 const rnd = i => { const v = sin(i * 127.1 + 311.7) * 43758.5453; return v - floor(v) }
 const mix = (a, b, v) => a + (b - a) * v, P = (r, a) => [r * sin(a), -r * cos(a)]
@@ -20,7 +21,6 @@ const G = '01#/<>X%A7E_KRV'
 // text that settles from random characters, left to right, as k goes 0..1
 const dec = (s, k, t) => [...s].map((h, i) => i < s.length * k - .001 || h === ' ' ? h : i < s.length * k * 1.6 + 2 ? G[floor(rnd(i * 7 + floor(t * 24)) * G.length)] : '').join('')
 function text(s, x, y, px, o = 1, col = W, al = 'left', mono = true) { c.globalAlpha = cl(o); c.fillStyle = col; c.font = `bold ${px}px ${mono ? '"Hack"' : '"Liberation Sans"'}`; c.textAlign = al; c.textBaseline = 'middle'; c.fillText(s, x, y) }
-function glow(r, o) { if (o <= 0) return; const g = c.createRadialGradient(0, 0, 0, 0, 0, r); g.addColorStop(0, C); g.addColorStop(1, '#0012c8f4'); c.globalAlpha = cl(o); c.fillStyle = g; c.fillRect(-r, -r, 2 * r, 2 * r) }
 const at = (x, y, f, s = 1, a = 0) => { c.save(); c.translate(x, y); c.rotate(a); c.scale(s, s); f(); c.restore() }
 const STEP = ['', '', '', 'SESSION', 'KWIN', 'PLASMA'], NAME = ['WORKSPACE', 'WINDOWS', 'DESKTOP']
 function emblem(id, size, t, g, pulse) { c.save(); c.translate(-size / 2, -size / 2); c.scale(size / 100, size / 100); Emblems.paint(c, id, Emblems.state(t * 60, t * 3.3, floor(t / pulse), t % pulse), g); c.restore() }
@@ -50,13 +50,11 @@ function trace(q, k, w = 2, o = 1, col = W) { if (k <= 0) return; const d = q.sl
 function frame(x, y, w, h, k, o = 1, col = W) { trace([[x, y], [x + w, y], [x + w, y + h]], k, 2, o, col); trace([[x + w, y + h], [x, y + h], [x, y]], k, 2, o, col) }
 // new parts flicker once when they arrive: on, off, on
 const arrive = u => u <= 0 ? 0 : u < .3 ? .75 : u < .5 ? .15 : u < .72 ? 1 : u < .86 ? .4 : 1
-// a flat ring segment between two radii
-function slab(r0, r1, a, b, o = 1, col = W) { if (o <= 0 || r1 <= r0) return; c.beginPath(); c.arc(0, 0, r1, a - PI / 2, b - PI / 2, false); c.arc(0, 0, r0, b - PI / 2, a - PI / 2, true); c.closePath(); c.globalAlpha = cl(o); c.fillStyle = col; c.fill() }
 const PANEL = q => q[4] === 'build'
 // the point d pixels along the line q, or nothing beyond its end
 function along(q, d) { for (let i = 1; i < q.length; i++) { const l = Math.hypot(q[i][0] - q[i - 1][0], q[i][1] - q[i - 1][1]); if (d <= l) return [mix(q[i - 1][0], q[i][0], d / l), mix(q[i - 1][1], q[i][1], d / l)]; d -= l } }
 // the mesh as the signal sees it: how far every node is from the tap (at m), and every line from its nearer end
-const NODES = { k: 'SESSION', r: 'PIPEWIRE', d: 'KWIN', m: 'POLKIT', e: 'DBUS', c: 'PLASMA', i: 'NETWORK', n: 'SYSTEMD' }
+const NODES = { k: 'SESSION', r: 'PIPEWIRE', d: 'KWIN', m: 'POLKIT', e: 'DBUS', c: 'PLASMA', i: 'NETWORK', n: 'SYSTEMD' }, nodeName = k => k === 'c' ? Letters.upper('network', words) : NODES[k]
 let taken
 function mesh() { if (taken) return taken; const { nodes: N, edges: E } = Scenes.network, D = { m: 0 }, len = (a, b) => Math.hypot(N[a][0] - N[b][0], N[a][1] - N[b][1])
     for (let k = 0; k < 20; k++) for (const [a, b] of E) for (const [x, y] of [[a, b], [b, a]]) if (x in D && !(D[y] <= D[x] + len(x, y))) D[y] = D[x] + len(x, y)
@@ -95,8 +93,9 @@ const splashes = [
     if (during(1.53, 1.93)) { const z = 1 + 1.27 * exp(-(u - 1.53) * 24); for (const q of [[[-157, -139], [157, -139]], [[-180, -100], [-24, 183]], [[180, -100], [24, 183]]]) line(q.map(v => [v[0] * z, v[1] * z]), w) }
     // a cursor waits
     const cursor = (x, y, z) => { for (let i = 0; i < 4; i++) for (let k = 0; k < 4; k++) box(x + i * z, y + k * z, z - 2, z - 2, (i + k + f) % 2 ? .85 : .5) }
-    // ... and types Plasma
-    if (during(1.97, 2.52)) { const k = min(6, floor((u - 2) * 17)); if (k > 0) text('Plasma'.slice(0, k), -190, 0, 104, 1, W, 'left', false); if (k < 6 || during(2.42, 2.5)) cursor(-184 + [0, 72, 101, 159, 217, 310, 368][max(0, k)], -34, 17) }
+    // ... and types the title
+    if (during(1.97, 2.52)) { const word = Letters.title('sequence', words), n = word.length, k = max(0, min(n, floor((u - 2) * 17 * max(1, n / 6)))); c.font = 'bold 104px "Liberation Sans"'; const wide = c.measureText(word).width, px = min(104, 104 * 520 / wide), x = -wide * px / 208, at = k ? c.measureText(word.slice(0, k)).width * px / 104 + 5 : 0
+        if (k > 0) text(word.slice(0, k), x, 0, px, 1, W, 'left', false); if (k < n || during(2.42, 2.5)) cursor(x + 6 + at, -34, 17) }
     if (u > 6.3 && u % .3 < .14) cursor(198, 187, 11)
     // rows of x pile up, then bars wipe over them
     const wide = 476, bar = (i, x, len, col = W) => box(-218 + x, -81 + i * 72, len, 63, 1, col), xs = (from, count) => { for (let i = 0; i < 3; i++) for (let k = from; k < min(8, count[i]); k++) text('x', -190 + k * 58, -51 + i * 72, 58, 1, W, 'center', false) }
@@ -114,7 +113,7 @@ const splashes = [
     // the hexagon returns, is crossed out, and the bars have the last word
     if (during(4.82, 5.16)) hex(mix(142, 184, seg(u, 4.82, 5.16) ** 2.4))
     if (during(5.16, 5.23) || during(5.29, 5.36)) { hex(190); cross(208, 205, 0, C) }
-    if (during(5.42, 5.49) || during(5.53, 6.25)) { [74, 318, wide, 409].forEach((x, i) => box(-218, -152 + i * 72, x, 63, 1, i === 2 ? C : W)); if (u > 5.53) text(dec('PLASMA', seg(u, 5.53, 5.75), t), -200, 25, 52, 1, K, 'left', false) }
+    if (during(5.42, 5.49) || during(5.53, 6.25)) { [74, 318, wide, 409].forEach((x, i) => box(-218, -152 + i * 72, x, 63, 1, i === 2 ? C : W)); if (u > 5.53) { const word = Letters.upper('sequence', words); text(dec(word, seg(u, 5.53, 5.75), t), -200, 25, min(52, 440 / word.length / .602), 1, K, 'left', false) } }
 } },
 // These three are pictures: the wallpaper in layers (see SplashView.qml), with moving light drawn on top. Same 1920 x 1080 sheet as the wallpaper,
 // so at the end of a full play the picture is the wallpaper, and the desktop takes over without a cut.
@@ -138,8 +137,8 @@ const splashes = [
     const gone = p > .87
     Object.keys(N).forEach((k, i) => { const [x, y] = N[k], age = t - T0 - M.dist[k] / V, again = (wave - M.dist[k]) / 1900; if (age < 0) return
         const e = 5 + 3 * (1 - cl(age / .3)); box(x - e, y - e, 2 * e, 2 * e, rest); for (const u of [age / .5, wave < 0 || again < 0 ? 1 : again / .4]) if (u < 1) at(x, y, () => arc(6 + 44 * out(u), 0, TAU, 2.5, (1 - u) * rest, C))
-        const name = NODES[k]; if (gone && floor(t * 24 + i) % 2 || p > .9) return; if (arrive(age / .32) < .3) return
-        if (name) { const w = age < .1 ? '' : dec(name, seg(age, .1, .3), t); tag(x, y - 5, w, name.length, 23, name === 'PLASMA') } else if (k !== 'h' && k !== 'l') { box(x + 14, y - 4, 7, 7, .8); text((100 + 800 * rnd(i + 2)).toFixed(2), x + 27, y, 13, .7 * rest) } })
+        const name = nodeName(k); if (gone && floor(t * 24 + i) % 2 || p > .9) return; if (arrive(age / .32) < .3) return
+        if (name) { const w = age < .1 ? '' : dec(name, seg(age, .1, .3), t); tag(x, y - 5, w, name.length, k === 'c' ? min(23, 118 / (name.length * .602 + .9)) : 23, k === 'c') } else if (k !== 'h' && k !== 'l') { box(x + 14, y - 4, 7, 7, .8); text((100 + 800 * rnd(i + 2)).toFixed(2), x + 27, y, 13, .7 * rest) } })
     // each beat arrives through the cable
     if (b > -.35) { const u = (b - floor(b / B) * B - (B - .35)) / .35; if (u > 0 || b < 0) { const v = tapAt * (b < 0 ? 1 + b / .35 : u); line([on(max(0, v - .09)), on(v)], 15, rest); } }
     if (done > 0 && done < 1) line([on(0), on(1)], 15 * (1 - done), 1 - done)
@@ -214,43 +213,19 @@ const splashes = [
     // the bar fills block by block
     const [bx, by, bw, bh] = Scenes.boot.bar, o = seg(t, 1, 1.2); if (p < .9) { box(bx, by - 14, bw * out(seg(t, 1, 1.4)), 1.2, .4); [[0, 260, C], [264, 180, C], [448, 90, W], [542, 42, W], [588, 18, C]].forEach(([a, w, col]) => { box(bx + a, by, w, bh, .15 * o); box(bx + a, by, min(w, max(0, q * 606 - a)), bh, o, col) }); text(('00' + floor(100 * q)).slice(-3) + '%', bx + bw, by + 9, 18, o, W, 'right') }
 } },
-{ id: 'reactor', name: '反應爐', panels: true, length: 5.8, draw(t, p, n) {
+{ id: 'reactor', name: '反應爐', panels: true, film: true, length: 5.8, ending: 1.5, draw(t, p, n) {
     // A machine being started, with a cause for everything: the rings are lowered into place, the control panels come up and feed the
-    // coils through the conduits, the gauge fills, the clamps lock, the core ignites and then burns steadily.
-    const q = seg(p, .27, .78), fire = seg(p, .8, .87), dip = seg(p, .775, .8) * (1 - seg(p, .8, .805)), lit = fire > 0 ? out(fire * 1.6) : 0, breath = .5 + .5 * sin(t * 3.2)
-    const since = max(0, t - 1.5), spin = since < 3 ? .1 * since * since : .9 + .6 * (since - 3), dim = 1 - .75 * dip
-    grid(out(seg(t, 0, 1)))
-    glow(640, (.06 + .16 * q + (.42 + .08 * breath) * lit) * seg(t, .9, 1.5) * dim)
-    // a ring falls in from in front of the picture: large, thick and faint, then thin and sharp
-    const ring = (i, f) => { const u = seg(t, .12 + i * .13, .42 + i * .13); if (u <= 0) return; const e = out(u), z = 1 + 2.2 * (1 - e) ** 1.5, land = 1 - seg(t, .42 + i * .13, .72 + i * .13); c.save(); c.scale(z, z); f((.12 + .88 * e ** 3) * dim, u < 1 ? 5 * (1 - e) : 0, u === 1 ? land : 0); c.restore() }
-    // 0: outer blocks
-    ring(0, (o, w, l) => { for (let i = 0; i < 48; i++) { if (i % 12 === 0 || i % 12 === 11) continue; const a = i * TAU / 48 + .02; slab(418, 434 + w, a, a + TAU / 48 - .04, o * (.16 + .7 * l + .5 * lit + (i / 48 < q ? .3 : 0)), i / 48 < q || l > .1 ? C : W) } arc(446, 0, TAU, 1.5 + w, .5 * o) })
-    // 1: arcs that turn once the machine runs
-    ring(1, (o, w, l) => { arc(388, 0, TAU, 1.5 + w, (.35 + l) * o); for (const [a, d, v, col] of [[0, .9, 1, C], [2.3, .5, 1, W], [PI, .9, 1, C], [5.4, .5, 1, W]]) arc(388, a + spin * v, a + d + spin * v, 7 + w, o, col) })
-    // 2: scale, turning the other way
-    ring(2, (o, w, l) => { for (let i = 0; i < 72; i++) { const a = i * TAU / 72 - spin * .5; line([P(346, a), P(i % 6 ? 354 : 364, a)], 2 + w * .5, o * (i % 6 ? .4 + l : .95)) } arc(338, 0, TAU, 1.5 + w, .6 * o) })
-    // 3: the gauge. Fine cells fill up; at ignition they swell and melt into one band
-    ring(3, (o, w, l) => { const N = 48, gap = mix(.38, 0, seg(fire, .15, .75)), r0 = mix(296, 268, lit), r1 = mix(308, 322, lit)
-        for (let i = 0; i < N; i++) { const a = i * TAU / N, on = i / N < q; slab(r0, r1 + w, a, a + TAU / N * (1 - gap) + (fire > .75 ? .01 : 0), o * (on ? 1 : .2 + .6 * l), on ? i / N > q - .05 && !fire ? W : C : W) }
-        if (lit) { arc(262, 0, TAU, 3, lit * o); arc(330, 0, TAU, 3, lit * o); arc(295, 0, TAU, 5, .9 * seg(fire, .6, 1) * o) } })
-    // 4: twelve magnet coils around the core; they are switched on in turn
-    ring(4, (o, w, l) => { for (let i = 0; i < 12; i++) { const a = i * TAU / 12 - TAU / 24, k = cl(q * 12.5 - i), A = a + .06, B = a + TAU / 12 - .06; slab(172, 236 + w, A, B, o * .1); slab(172, mix(172, 236, out(k)), A, B, o * (.55 + .45 * lit), C); slab(180, 228, A + .05, B - .05, o * (k >= 1 ? .55 + .45 * max(lit, 1 - seg(q * 12.5 - i, 1, 2.2)) : 0)); c.beginPath(); c.arc(0, 0, 236 + w, A - PI / 2, B - PI / 2, false); c.arc(0, 0, 172, B - PI / 2, A - PI / 2, true); c.closePath(); c.globalAlpha = cl(o * (.55 + l)); c.lineWidth = 2; c.strokeStyle = W; c.stroke() } })
-    // 5: the core housing
-    ring(5, (o, w, l) => { arc(150, 0, TAU, 3 + w, o); arc(142, 0, TAU, 1, .5 * o) })
-    // four clamps slide in and lock, one by one, with the gauge
-    for (let i = 0; i < 4; i++) { const u = seg(t, 1 + i * .06, 1.3 + i * .06), k = out(seg(q, .2 + i * .22, .27 + i * .22)), r = mix(492, 456, k); if (u > 0) at(0, 0, () => { const o = arrive(u) * dim; line([[-46, -r - 22], [-32, -r], [32, -r], [46, -r - 22]], 4, o); fill([[-14, -r - 10], [14, -r - 10], [0, -r + 10 * k]], o * (k ? 1 : .35), k ? C : W); if (k > 0 && k < 1) line([[-60, -r + 6], [60, -r + 6]], 3, 1 - k, W) }, 1, PI / 4 + i * PI / 2) }
+    // coils through the conduits, the magnets come on one by one, the locks close, all light is drawn in, the core ignites and burns steadily.
+    // The machine and its light are drawn by reactor.frag, see light() below; here are only the instruments in front of it.
+    const q = seg(p, .27, .78), fire = seg(p, .8, .87), dim = 1 - .75 * seg(p, .765, .795) * (1 - seg(p, .8, .81)), spin = max(0, t - 1.5) ** 1.6 * .32
+    // the gauge: a hair line round the machine that fills with the charge
+    const g = seg(t, .9, 1.5); if (g > 0) { arc(490, 0, TAU * out(g), 1, .28 * dim); arc(490, 0, TAU * q, 2, dim * (1 - .65 * fire), C); for (let i = 0; i < 72; i++) if (i / 72 < out(g)) { const a = i * TAU / 72; line([P(495, a), P(i % 6 ? 499 : 505, a)], 1.2, (i / 72 < q ? .9 : .3) * dim) } }
+    // the four locks close one by one, with the gauge
+    for (let i = 0; i < 4; i++) { const u = seg(t, 1 + i * .06, 1.3 + i * .06), k = out(seg(q, .2 + i * .22, .27 + i * .22)); if (u > 0) at(0, 0, () => { const r = mix(516, 474, k), o = arrive(u) * dim; line([[-44, -r - 10], [-32, -r], [-18, -r]], 2.5, o, k ? C : W); line([[44, -r - 10], [32, -r], [18, -r]], 2.5, o, k ? C : W) }, 1, PI / 4 + i * PI / 2) }
     // conduits: from each panel to the ring; light runs inwards, faster as the charge grows
-    const T = scene('reactor').tiles; T.forEach((v, i) => { const side = i < 3 ? -1 : 1, row = i % 3, py = v[1] + v[3] / 2 - 540, x0 = side * 514, a = [-.62, 0, .62][row], e = P(452, side * (PI / 2 + a)), Q = [[x0, py], [side * 490, py], [e[0], e[1]]], k = io(seg(t, v[5] + .5, v[5] + .8)); if (k <= 0) return
-        trace(Q, k, 2, .6 * dim); if (k < 1) return; box(x0 - 4, py - 4, 8, 8, dim, C); const y0 = py, len = Math.hypot(e[0] - Q[1][0], e[1] - y0) + 24
-        for (let j = 0; j < 2; j++) { const d = ((spin * 3.2 + t * .5 + j / 2 + row * .13) % 1) * len, w = d < 24 ? [x0 - side * d, y0] : [mix(Q[1][0], e[0], (d - 24) / (len - 24)), mix(y0, e[1], (d - 24) / (len - 24))]; box(w[0] - 4, w[1] - 4, 8, 8, dim, j ? W : C) } if (lit) line(Q, 5, lit, C) })
-    // the core: three blades light up in turn, then drown in light
-    const wake = seg(t, 1, 1.6); if (wake > 0) {
-        for (let i = 0; i < 3; i++) { const a = i * TAU / 3 + TAU / 6 + spin * .35, u = (t - 1 - i * .16) / .3, k = cl(q * 3 - i); slab(38, 122, a - PI / 6, a + PI / 6, arrive(u) * (.22 + .5 * k + .28 * lit) * dim, k > 0 || lit ? C : W); if (u > 0) { const e = [P(38, a - PI / 6), P(122, a - PI / 6)], g = [P(122, a + PI / 6), P(38, a + PI / 6)]; line(e, 2.5, dim); line(g, 2.5, dim); arc(122, a - PI / 6, a + PI / 6, 2.5, dim) } }
-        arc(24, 0, TAU, 4, wake * dim); arc(24 * (.3 + .2 * breath), 0, TAU, 10, wake * dim, C)
-        glow(mix(70, 250, lit), (.3 + .4 * q * (.6 + .4 * breath) + .6 * lit) * wake * dim)
-        if (lit) { const r = 58 + 5 * breath; c.beginPath(); c.arc(0, 0, r * lit, 0, TAU, false); c.globalAlpha = 1; c.fillStyle = W; c.fill(); arc(r * lit + 9, 0, TAU, 4, lit, C); for (let i = 0; i < 12; i++) { const a = i * TAU / 12; line([P(r + 22, a), P(mix(r + 22, 160, lit), a)], 4, .8 * lit) } } }
-    // ignition: a flat flare and one shock wave
-    if (fire > 0) { const u = seg(p, .8, .92); box(-960 * out(u), -2 - 5 * (1 - u), 1920 * out(u), 4 + 10 * (1 - u), .9 * (1 - u)); arc(150 + 950 * out(u), 0, TAU, 10 * (1 - u) + 1, 1 - u); if (fire < .25) glow(900, 1 - fire * 4) }
+    const T = scene('reactor').tiles; T.forEach((v, i) => { const side = i < 3 ? -1 : 1, row = i % 3, py = v[1] + v[3] / 2 - 540, x0 = side * 518, a = [-.62, 0, .62][row], e = P(row === 1 ? 491 : 478, side * (PI / 2 + a)), Q = row === 1 ? [[x0, py], [side * 505, py], [e[0], e[1]]] : [[x0, py], [side * 500, py], [e[0], e[1]]], k = io(seg(t, v[5] + .5, v[5] + .8)); if (k <= 0) return
+        trace(Q, k, 1.5, .55 * dim); if (k < 1) return; box(x0 - 3, py - 3, 6, 6, dim, C); const len = Math.hypot(Q[0][0] - Q[1][0], 0) + Math.hypot(e[0] - Q[1][0], e[1] - py)
+        for (let j = 0; j < 2; j++) { const w = along(Q, (spin * 1.6 + t * .5 + j / 2 + row * .13) % 1 * len); if (w) box(w[0] - 3, w[1] - 3, 6, 6, dim, j ? W : C) } })
     // read-outs under the panels
     const s = seg(t, 1.5, 1.9), f = fire > 0; if (s > 0) { text(dec('OUTPUT', s, t), -856, 316, 20, dim, C); text(('00' + floor(100 * q)).slice(-3), -858, 372, 84, dim * s, W, 'left', false); text('%', -704, 388, 34, dim * s, W, 'left', false)
         const say = f ? 'ONLINE' : q > .85 ? 'READY' : q > 0 ? 'CHARGING' : 'STANDBY'; text(dec('CORE', s, t), 856, 316, 20, dim, C, 'right'); if (f) { const w = 226 * out(fire * 2); box(856 - w, 338, w, 64, 1, C) }; if (!f || fire > .3) text(say, f ? 838 : 856, 372, 50, dim * s, f ? K : W, 'right', false) }
@@ -277,8 +252,17 @@ function scene(id) { if (!STAGE[id]) return Scenes[id]; if (!DONE[id]) DONE[id] 
 // The ending: v goes 0..1 while the desktop is uncovered. cut() makes holes, rim() draws the edge of the opening.
 const cut = f => { c.save(); c.globalCompositeOperation = 'destination-out'; f(); c.restore() }
 const END = {
-    sequence(v) { const r = 1250 * v ** 2.2 + 150 * out(v * 4), q = poly(6, r, v * PI / 3); cut(() => fill(q)); line(q, 8, 1 - v * .5, W, false); line(poly(6, r * 1.12, -v * PI / 3), 3, 1 - v, C, false) },
-    reactor(v) { const r = 1050 * v ** 1.8 + 70 * out(v * 5); cut(() => { c.globalAlpha = 1; c.beginPath(); c.arc(0, 0, r, 0, TAU, false); c.fill() }); arc(r, 0, TAU, 26 * (1 - v) + 4, 1, C); arc(r * 1.14, 0, TAU, 5, 1 - v); arc(r * .86, 0, TAU, 3, .7 * (1 - v)) }
+    sequence(v) { const r = 1250 * v ** 2.2 + 150 * out(v * 4), q = poly(6, r, v * PI / 3); cut(() => fill(q)); line(q, 8, 1 - v * .5, W, false); line(poly(6, r * 1.12, -v * PI / 3), 3, 1 - v, C, false) }
+}
+// The reactor's light, for reactor.frag. What makes it a film and not a drawing: light has a history. It is drawn in first, comes up over a
+// quarter of a second, floods the lens, and then the exposure recovers. At the end (end = 0..1) it floods everything; while nothing else can be
+// seen the machine is taken away, and the light sinks back into the middle with the desktop behind it.
+const SWITCH = .36
+function light(t, p, end) {
+    const charge = seg(p, .27, .78), since = p >= .8 ? (p - .8) * 5.8 : -1, dip = seg(p, .755, .795) * (since < 0 ? 1 : 0), rise = since < 0 ? 0 : io(since / .26), calm = exp(-max(0, since - .2) * 2.7)
+    const surge = min(1, end / SWITCH), fall = 1 - seg(end, SWITCH, 1), after = end >= SWITCH
+    return { charge: after ? 0 : charge, feed: 1 - .85 * dip, since: end > 0 ? -1 : since, gone: after ? 1 : 0, room: .55 * seg(t, 0, .7) * (1 - .75 * dip) * (1 - .45 * rise),
+        power: (rise * (1 + 1.3 * calm + .07 * sin(t * 3.2)) + 3 * surge ** 2) * (after ? fall ** 3 : 1), flood: after ? 4.2 * fall ** 2.1 : rise * 1.5 * calm + 4.2 * surge ** 2.4 }
 }
 // seconds a full play takes before its ending
 function length(id) { return find(id).length || 5 }
@@ -290,9 +274,10 @@ const TIME = { wipe: .35, slide: .22, pop: .16, fade: .35, build: .6, bar: .42, 
 function shown(q, t, p, end, i) { if (p < q[6]) return 0; if (end > 0 && end > .1 + .7 * rnd(i * 3 + 1)) return 0; return min(cl((t - q[5]) / TIME[q[4]]), q[6] ? cl((p - q[6]) * 5.5 / TIME[q[4]]) : 1) }
 const blink = (q, k, t) => q[4] === 'flick' ? arrive(k) : q[4] === 'build' ? k < .5 ? .45 : k < .8 ? .7 : arrive((k - .8) / .2) : q[4] === 'fade' ? k : k < 1 && q[4] === 'pop' ? floor(t * 30) % 2 : 1
 // one frame on a w x h canvas: t seconds, p = progress 0..1, step = Plasma's stage, end = 0..1 while the desktop is uncovered
-function draw(ctx, w, h, id, t, p, step, end) {
+function draw(ctx, w, h, id, t, p, step, end, say) {
+    words = say || {}
     const s = find(id), z = s.panels ? max(w / 1920, h / 1080) : max(w / 1600, h / 1000); c = ctx
     c.reset(); if (end >= 1) return
     if (s.art) { const z = max(w / 1920, h / 1080); c.translate(w / 2, h / 2); c.scale(z, z); c.translate(-960, -540); c.lineJoin = 'miter'; if (end > 0) c.globalAlpha = 0; else s.draw(t, p, max(3, min(5, step))); return }
-    c.fillStyle = s.ground || K; c.fillRect(0, 0, w, h); c.translate(w / 2, h / 2); c.scale(z, z); c.lineJoin = 'miter'; s.draw(t, p, max(3, min(5, step))); if (end > 0) END[s.id](end)
+    if (!s.film) { c.fillStyle = s.ground || K; c.fillRect(0, 0, w, h) } c.translate(w / 2, h / 2); c.scale(z, z); c.lineJoin = 'miter'; s.draw(t, p, max(3, min(5, step))); if (end > 0 && END[s.id]) END[s.id](end)
 }

@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<kcfg xmlns="http://www.kde.org/standards/kcfg/1.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.kde.org/standards/kcfg/1.0 http://www.kde.org/standards/kcfg/1.0/kcfg.xsd">
+  <kcfgfile name=""/>
+  <group name="General">
+    <!-- network | boot | video | web -->
+    <entry name="Content" type="String"><default>network</default></entry>
+    <entry name="Fps" type="Int"><default>30</default></entry>
+    <!-- seconds between two random events, on average; 0: none -->
+    <entry name="EventPace" type="Int"><default>9</default></entry>
+    <!-- the kinds of events that may happen (kinds in Scene.qml) -->
+    <entry name="Events" type="String"><default>pulse,surge,scan,intake,glitch,blackout</default></entry>
+    <!-- names in the list of processes of the boot scene; others see them in screenshots and shared screens -->
+    <entry name="ShowPrograms" type="Bool"><default>true</default></entry>
+    <!-- not a setting: `custom-panel words` changes it, so that a running wallpaper reads the title again -->
+    <entry name="WordsStamp" type="String"><default></default></entry>
+    <entry name="VideoFile" type="String"><default></default></entry>
+    <entry name="VideoFit" type="Bool"><default>false</default></entry>
+    <entry name="WebAddress" type="String"><default></default></entry>
+    <entry name="WebFront" type="Bool"><default>false</default></entry>
+    <!-- hide the header and the footer of the page; WebHide: more CSS selectors to hide; WebZoom: percent; WebFill: find the zoom that fills the screen -->
+    <entry name="WebTrim" type="Bool"><default>false</default></entry>
+    <entry name="WebHide" type="String"><default></default></entry>
+    <entry name="WebZoom" type="Int"><default>100</default></entry>
+    <entry name="WebFill" type="Bool"><default>false</default></entry>
+    <!-- saved pages, as JSON: [{ name, address, trim, hide, zoom, fill }], kept by `custom-panel live` -->
+    <entry name="WebSites" type="String"><default>[]</default></entry>
+    <entry name="Muted" type="Bool"><default>true</default></entry>
+    <entry name="Volume" type="Int"><default>60</default></entry>
+    <!-- what to do when: run | mute | pause | stop -->
+    <entry name="OnFocused" type="String"><default>run</default></entry>
+    <entry name="OnMaximized" type="String"><default>pause</default></entry>
+    <entry name="OnFullscreen" type="String"><default>pause</default></entry>
+    <entry name="OnSound" type="String"><default>run</default></entry>
+    <entry name="OnLocked" type="String"><default>pause</default></entry>
+    <entry name="OnBattery" type="String"><default>pause</default></entry>
+    <!-- a window on any screen counts, not only on this one -->
+    <entry name="AllScreens" type="Bool"><default>false</default></entry>
+  </group>
+</kcfg>
